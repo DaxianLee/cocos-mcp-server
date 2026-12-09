@@ -1108,7 +1108,9 @@ export class PrefabTools implements ToolExecutor {
                     }
                     return saveResult;
                 case 'exit':
-                    const exitResult = await this.exitPrefabEditMode(prefabPath);
+                    // prefabPath 是正在编辑的预制体路径，不是要切回的场景路径；
+                    // 不传参数，让 exitPrefabEditMode 使用 enter 时记录的真实场景路径
+                    const exitResult = await this.exitPrefabEditMode();
                     if (exitResult.success) {
                         return {
                             success: true,
@@ -1807,7 +1809,7 @@ export class PrefabTools implements ToolExecutor {
     private async revertPrefab(nodeUuid: string): Promise<ToolResponse> {
         try {
             // 先获取节点信息以确定预制体资源UUID
-            const nodeInfo = await Editor.Message.request('scene', 'query-node', nodeUuid);
+            const nodeInfo: any = await Editor.Message.request('scene', 'query-node', nodeUuid);
             if (!nodeInfo || !nodeInfo.__prefab__) {
                 return {
                     success: false,
@@ -1815,15 +1817,29 @@ export class PrefabTools implements ToolExecutor {
                 };
             }
 
-            // restore-prefab 的真实签名是单个 { uuid } 选项对象（节点 uuid），
-            // 之前传两个位置参数不会抛错但什么也没做，导致 revert 静默失效
-            await Editor.Message.request('scene', 'restore-prefab', { uuid: nodeUuid } as any);
+            const prefabInfo = nodeInfo.__prefab__;
+            // __prefab__ 没有 .asset 字段（之前读的是不存在的字段，永远是 undefined）；
+            // 预制体资源 UUID 实际存在 .uuid（或 prefabStateInfo.assetUuid），
+            // 根节点 UUID 在 .rootUuid（嵌套预制体时可能不同于传入的 nodeUuid）。
+            // 调用方式对照编辑器内置 inspector 源码：restore-prefab(rootUuid, assetUuid) 两个位置参数。
+            const rootUuid = prefabInfo.rootUuid || nodeUuid;
+            const prefabAssetUuid = prefabInfo.uuid || prefabInfo.prefabStateInfo?.assetUuid;
+            if (!prefabAssetUuid) {
+                return {
+                    success: false,
+                    error: 'Could not resolve prefab asset UUID from node\'s __prefab__ info'
+                };
+            }
+
+            await (Editor.Message.request as any)('scene', 'restore-prefab', rootUuid, prefabAssetUuid);
 
             return {
                 success: true,
                 data: {
                     message: 'Prefab reverted',
-                    nodeUuid: nodeUuid
+                    nodeUuid: nodeUuid,
+                    rootUuid: rootUuid,
+                    prefabAssetUuid: prefabAssetUuid
                 }
             };
         } catch (error) {
@@ -3396,7 +3412,8 @@ export class PrefabTools implements ToolExecutor {
             }
 
             const prefabInfo = (nodeInfo as any).__prefab__;
-            const prefabAssetUuid = prefabInfo.asset;
+            // __prefab__ 没有 .asset 字段；预制体资源 UUID 实际在 .uuid（或 prefabStateInfo.assetUuid）
+            const prefabAssetUuid = prefabInfo.uuid || prefabInfo.prefabStateInfo?.assetUuid;
 
             console.log(`预制体实例信息:`, prefabInfo);
             console.log(`关联的预制体资源 UUID: ${prefabAssetUuid}`);
