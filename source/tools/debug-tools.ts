@@ -222,10 +222,18 @@ export class DebugTools implements ToolExecutor {
     }
 
     private async getEditorInfo(): Promise<ToolResponse> {
+        let cocosVersion = 'Unknown';
+        try {
+            const engineInfo: any = await Editor.Message.request('engine', 'query-info');
+            cocosVersion = engineInfo?.version || 'Unknown';
+        } catch {
+            // engine query-info not available; leave as 'Unknown'
+        }
+
         const info = {
             editor: {
-                version: Editor.versions?.editor || 'Unknown',
-                cocosVersion: Editor.versions?.cocos || 'Unknown',
+                version: Editor.App?.version || 'Unknown',
+                cocosVersion: cocosVersion,
                 platform: process.platform,
                 arch: process.arch,
                 nodeVersion: process.version
@@ -261,13 +269,10 @@ export class DebugTools implements ToolExecutor {
                     memory: stats.memory || {}
                 }
             };
-        } catch {
+        } catch (err: any) {
             return {
-                success: true,
-                message: '⚠️ Performance stats not available in edit mode',
-                data: {
-                    message: 'Performance statistics are only available during runtime/preview mode'
-                }
+                success: false,
+                error: err.message
             };
         }
     }
@@ -285,32 +290,42 @@ export class DebugTools implements ToolExecutor {
 
             const logContent = fs.readFileSync(logFilePath, 'utf8');
             const logLines = logContent.split('\n').filter(line => line.trim() !== '');
-            
-            const recentLines = logLines.slice(-lines);
-            let filteredLines = recentLines;
-            
+
+            const safeLines = lines > 0 ? lines : 1;
+
+            // The project.log format only ever emits "log"/"warn"/"error" level tokens
+            // (e.g. "12-8-2026 13:28:09 - log: ..."). There is no distinct info/debug/trace
+            // level in this file, so those schema values are mapped onto "log" below rather
+            // than matched via unreliable substring search.
+            const levelPattern = /-\s+(log|warn|error):/i;
+            let filteredLines = logLines;
+
             if (logLevel !== 'ALL') {
-                filteredLines = filteredLines.filter(line => 
-                    line.includes(`[${logLevel}]`) || line.includes(logLevel.toLowerCase())
-                );
+                const wantedToken = logLevel === 'ERROR' ? 'error' : logLevel === 'WARN' ? 'warn' : 'log';
+                filteredLines = filteredLines.filter(line => {
+                    const match = line.match(levelPattern);
+                    return match ? match[1].toLowerCase() === wantedToken : false;
+                });
             }
-            
+
             if (filterKeyword) {
-                filteredLines = filteredLines.filter(line => 
+                filteredLines = filteredLines.filter(line =>
                     line.toLowerCase().includes(filterKeyword.toLowerCase())
                 );
             }
-            
+
+            const resultLines = filteredLines.slice(-safeLines);
+
             return {
                 success: true,
-                message: `✅ Retrieved ${filteredLines.length} log entries`,
+                message: `✅ Retrieved ${resultLines.length} log entries`,
                 data: {
                     totalLines: logLines.length,
-                    requestedLines: lines,
-                    filteredLines: filteredLines.length,
+                    requestedLines: safeLines,
+                    filteredLines: resultLines.length,
                     logLevel: logLevel,
                     filterKeyword: filterKeyword || null,
-                    logs: filteredLines,
+                    logs: resultLines,
                     logFilePath: logFilePath
                 }
             };
@@ -359,6 +374,12 @@ export class DebugTools implements ToolExecutor {
     }
 
     private async searchProjectLogs(pattern: string, maxResults: number = 20, contextLines: number = 2): Promise<ToolResponse> {
+        if (typeof pattern !== 'string' || !pattern) {
+            return { success: false, error: 'pattern is required for action search' };
+        }
+        const safeMaxResults = Math.min(Math.max(maxResults || 20, 1), 100);
+        const safeContextLines = Math.min(Math.max(contextLines ?? 2, 0), 10);
+
         try {
             const logFilePath = this.findLogFilePath();
             
@@ -382,11 +403,11 @@ export class DebugTools implements ToolExecutor {
             const matches: any[] = [];
             let resultCount = 0;
             
-            for (let i = 0; i < logLines.length && resultCount < maxResults; i++) {
+            for (let i = 0; i < logLines.length && resultCount < safeMaxResults; i++) {
                 const line = logLines[i];
                 if (regex.test(line)) {
-                    const contextStart = Math.max(0, i - contextLines);
-                    const contextEnd = Math.min(logLines.length - 1, i + contextLines);
+                    const contextStart = Math.max(0, i - safeContextLines);
+                    const contextEnd = Math.min(logLines.length - 1, i + safeContextLines);
                     
                     const contextLinesArray = [];
                     for (let j = contextStart; j <= contextEnd; j++) {
@@ -414,8 +435,8 @@ export class DebugTools implements ToolExecutor {
                 data: {
                     pattern: pattern,
                     totalMatches: matches.length,
-                    maxResults: maxResults,
-                    contextLines: contextLines,
+                    maxResults: safeMaxResults,
+                    contextLines: safeContextLines,
                     logFilePath: logFilePath,
                     matches: matches
                 }

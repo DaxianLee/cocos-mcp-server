@@ -116,17 +116,17 @@ export class BroadcastTools implements ToolExecutor {
         }
         this.listeners.get(messageType)!.push(listener);
 
-        // 注册 Editor 消息监听 - 暂时注释掉，Editor.Message API可能不支持
-        // Editor.Message.on(messageType, listener);
-        console.log(`[BroadcastTools] Added listener for ${messageType} (simulated)`);
+        // NOTE: there is no confirmed Editor.Message.on/off API in this editor's public typings,
+        // so real broadcast events are NOT subscribed here. This only records bookkeeping
+        // (for get_active_listeners) — it will never push real entries into messageLog.
+        console.log(`[BroadcastTools] Registered listener bookkeeping for ${messageType} (not wired to real editor events)`);
     }
 
     private removeBroadcastListener(messageType: string): void {
         const listeners = this.listeners.get(messageType);
         if (listeners) {
             listeners.forEach(listener => {
-                // Editor.Message.off(messageType, listener);
-                console.log(`[BroadcastTools] Removed listener for ${messageType} (simulated)`);
+                console.log(`[BroadcastTools] Removed listener bookkeeping for ${messageType}`);
             });
             this.listeners.delete(messageType);
         }
@@ -151,19 +151,22 @@ export class BroadcastTools implements ToolExecutor {
                 count: recentLog.length,
                 totalCount: filteredLog.length,
                 filter: messageType || 'all',
-                message: 'Broadcast log retrieved successfully'
+                monitoringActive: false,
+                message: 'Broadcast log retrieved successfully. NOTE: live editor broadcast events are not actually subscribed in this version — this log will only ever be empty (no confirmed Editor.Message.on API is wired up).'
             }
         };
     }
 
     private async listenBroadcast(messageType: string): Promise<ToolResponse> {
+        const note = 'NOTE: best-effort only — this message type is tracked in bookkeeping, but live editor broadcast events are NOT actually subscribed in this version, so get_log will never show real events for it.';
         if (!this.listeners.has(messageType)) {
             this.addBroadcastListener(messageType);
             return {
                 success: true,
                 data: {
                     messageType: messageType,
-                    message: `Started listening for broadcast: ${messageType}`
+                    monitoringActive: false,
+                    message: `Tracked intent to listen for broadcast: ${messageType}. ${note}`
                 }
             };
         } else {
@@ -171,7 +174,8 @@ export class BroadcastTools implements ToolExecutor {
                 success: true,
                 data: {
                     messageType: messageType,
-                    message: `Already listening for broadcast: ${messageType}`
+                    monitoringActive: false,
+                    message: `Already tracking broadcast: ${messageType}. ${note}`
                 }
             };
         }
@@ -184,7 +188,7 @@ export class BroadcastTools implements ToolExecutor {
                 success: true,
                 data: {
                     messageType: messageType,
-                    message: `Stopped listening for broadcast: ${messageType}`
+                    message: `Stopped tracking broadcast: ${messageType}`
                 }
             };
         } else {
@@ -192,7 +196,7 @@ export class BroadcastTools implements ToolExecutor {
                 success: true,
                 data: {
                     messageType: messageType,
-                    message: `Was not listening for broadcast: ${messageType}`
+                    message: `Was not tracking broadcast: ${messageType}`
                 }
             };
         }
@@ -221,7 +225,8 @@ export class BroadcastTools implements ToolExecutor {
             data: {
                 listeners: activeListeners,
                 count: activeListeners.length,
-                message: 'Active listeners retrieved successfully'
+                monitoringActive: false,
+                message: 'Active listeners (bookkeeping only) retrieved. NOTE: live editor broadcast events are not actually subscribed in this version.'
             }
         };
     }
