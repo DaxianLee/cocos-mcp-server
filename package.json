@@ -144,7 +144,8 @@
                 "addComponentToNode",
                 "getNodeInfo",
                 "getCurrentSceneInfo",
-                "getSceneHierarchy"
+                "getSceneHierarchy",
+                "findNodesByComponent"
             ]
         }
     }

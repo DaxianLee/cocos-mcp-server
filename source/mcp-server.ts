@@ -1,6 +1,5 @@
 import * as http from 'http';
 import * as url from 'url';
-import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 import * as fs from 'fs';
 import { MCPServerSettings, ServerStatus, ToolDefinition } from './types';
@@ -18,6 +17,7 @@ import { SceneViewTools } from './tools/scene-view-tools';
 import { ReferenceImageTools } from './tools/reference-image-tools';
 import { AssetAdvancedTools } from './tools/asset-advanced-tools';
 import { ValidationTools } from './tools/validation-tools';
+import { BatchTools } from './tools/batch-tools';
 
 export class MCPServer {
     private settings: MCPServerSettings;
@@ -59,6 +59,9 @@ export class MCPServer {
             this.tools.referenceImage = new ReferenceImageTools();
             this.tools.assetAdvanced = new AssetAdvancedTools();
             this.tools.validation = new ValidationTools();
+            const batch = new BatchTools();
+            batch.setRunner((name, args) => this.executeToolCall(name, args));
+            this.tools.batch = batch;
             this.innerToolIndex = null; // 工具集重建，内部短名索引需要重新构建
             console.log('[MCPServer] Tools initialized successfully');
         } catch (error) {
@@ -169,14 +172,32 @@ export class MCPServer {
         }
     }
 
+    // Reject an unknown `action` up front and list the valid ones, so a client that
+    // guessed a name ("get_all" vs "list") sees the real options instead of a bare error.
+    private assertValidAction(toolSchema: any, wireName: string, args: any): void {
+        const allowed: string[] | undefined = toolSchema?.properties?.action?.enum;
+        if (!allowed || !Array.isArray(allowed)) {
+            return;
+        }
+        const action = args?.action;
+        if (action === undefined || action === null || action === '') {
+            throw new Error(`Tool ${wireName} requires "action". Valid actions: ${allowed.join(', ')}`);
+        }
+        if (!allowed.includes(action)) {
+            throw new Error(`Unknown action "${action}" for ${wireName}. Valid actions: ${allowed.join(', ')}`);
+        }
+    }
+
     public async executeToolCall(toolName: string, args: any): Promise<any> {
         const parts = toolName.split('_');
         const category = parts[0];
         const toolMethodName = parts.slice(1).join('_');
 
         // (1) 现有解析：按第一个下划线切分，category 必须存在且其 getTools() 包含该方法名
-        if (this.tools[category] && this.tools[category].getTools().some((t: any) => t.name === toolMethodName)) {
+        const direct = this.tools[category]?.getTools().find((t: any) => t.name === toolMethodName);
+        if (direct) {
             this.checkToolEnabled(toolName);
+            this.assertValidAction(direct.inputSchema, toolName, args);
             return await this.tools[category].execute(toolMethodName, args);
         }
 
@@ -185,6 +206,8 @@ export class MCPServer {
         if (innerMatch) {
             const wireName = `${innerMatch.category}_${innerMatch.method}`;
             this.checkToolEnabled(wireName);
+            const inner = this.tools[innerMatch.category].getTools().find((t: any) => t.name === innerMatch.method);
+            this.assertValidAction(inner?.inputSchema, wireName, args);
             return await this.tools[innerMatch.category].execute(innerMatch.method, args);
         }
 
