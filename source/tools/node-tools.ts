@@ -20,8 +20,8 @@ export class NodeTools implements ToolExecutor {
                     properties: {
                         action: {
                             type: 'string',
-                            enum: ['info', 'find', 'find_by_name', 'list_all', 'detect_type', 'tree'],
-                            description: 'Search/query operation: "info" = get complete node details (requires uuid) | "find" = search by partial name match (requires pattern) | "find_by_name" = find exact name (requires name) | "list_all" = get all scene nodes | "detect_type" = determine 2D/3D type (requires uuid) | "tree" = get hierarchical structure (optional uuid for subtree)'
+                            enum: ['info', 'find', 'find_by_name', 'find_by_path', 'list_all', 'detect_type', 'tree', 'get_selection', 'select'],
+                            description: 'Search/query operation: "info" = get complete node details (requires uuid) | "find" = search by partial name match (requires pattern) | "find_by_name" = find exact name (requires name) | "list_all" = get all scene nodes | "detect_type" = determine 2D/3D type (requires uuid) | "tree" = get hierarchical structure (optional uuid for subtree) | "find_by_path" = find node by slash path from scene root, e.g. "Canvas/UI/btnClose" (requires path) | "get_selection" = nodes the user currently selected in the editor | "select" = select nodes in the editor (requires uuids)'
                         },
                         uuid: {
                             type: 'string',
@@ -34,6 +34,15 @@ export class NodeTools implements ToolExecutor {
                         name: {
                             type: 'string',
                             description: 'Exact node name (REQUIRED for find_by_name action). Must match perfectly including case and spaces. Examples: "MainCamera", "UI Root", "Background Image". Use find action for partial matches.'
+                        },
+                        path: {
+                            type: 'string',
+                            description: 'Slash-separated node path from the scene root (REQUIRED for find_by_path). Example: "Canvas/UI/btnClose". Do not include the scene name.'
+                        },
+                        uuids: {
+                            type: 'array',
+                            items: { type: 'string' },
+                            description: 'Node UUIDs to select (REQUIRED for select action). Replaces the current selection.'
                         },
                         exactMatch: {
                             type: 'boolean',
@@ -425,6 +434,23 @@ export class NodeTools implements ToolExecutor {
                 }
                 return await this.findNodeByName(args.name);
                 
+            case 'find_by_path':
+                if (!args.path) {
+                    return { success: false, error: 'Path required for find_by_path action' };
+                }
+                return await this.findNodeByPath(args.path);
+
+            case 'get_selection':
+                return { success: true, data: { uuids: Editor.Selection.getSelected('node') } };
+
+            case 'select':
+                if (!Array.isArray(args.uuids) || args.uuids.length === 0) {
+                    return { success: false, error: 'uuids (non-empty array) required for select action' };
+                }
+                Editor.Selection.clear('node');
+                Editor.Selection.select('node', args.uuids);
+                return { success: true, data: { uuids: Editor.Selection.getSelected('node') } };
+
             case 'list_all':
                 return await this.getAllNodes();
                 
@@ -883,33 +909,35 @@ export class NodeTools implements ToolExecutor {
             const tree = await Editor.Message.request('scene', 'query-node-tree');
             const nodes: any[] = [];
 
-            const traverseTree = (node: any) => {
-                nodes.push({
-                    uuid: node.uuid,
-                    name: node.name,
-                    type: node.type,
-                    active: node.active,
-                    path: this.getNodePath(node)
-                });
-
-                if (node.children) {
-                    for (const child of node.children) {
-                        traverseTree(child);
-                    }
+            // path is relative to the scene root (scene itself = ''), the format find_by_path accepts
+            const traverseTree = (node: any, path: string) => {
+                nodes.push({ uuid: node.uuid, name: node.name, type: node.type, active: node.active, path });
+                for (const child of node.children || []) {
+                    traverseTree(child, path ? `${path}/${child.name}` : child.name);
                 }
             };
 
-            if (tree && tree.children) {
-                traverseTree(tree);
+            if (tree) {
+                traverseTree(tree, '');
             }
 
-            return {
-                success: true,
-                data: {
-                    totalNodes: nodes.length,
-                    nodes: nodes
+            return { success: true, data: { totalNodes: nodes.length, nodes } };
+        } catch (err: any) {
+            return { success: false, error: err.message };
+        }
+    }
+
+    private async findNodeByPath(path: string): Promise<ToolResponse> {
+        try {
+            const tree: any = await Editor.Message.request('scene', 'query-node-tree');
+            let current = tree;
+            for (const part of path.split('/').filter(Boolean)) {
+                current = (current?.children || []).find((c: any) => c.name === part);
+                if (!current) {
+                    return { success: false, error: `Node not found at path: ${path} (no child "${part}")` };
                 }
-            };
+            }
+            return { success: true, data: { uuid: current.uuid, name: current.name, path } };
         } catch (err: any) {
             return { success: false, error: err.message };
         }
