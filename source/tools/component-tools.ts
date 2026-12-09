@@ -21,7 +21,7 @@ export class ComponentTools implements ToolExecutor {
                         componentType: {
                             type: ['string', 'array'],
                             items: { type: 'string' },
-                            description: 'Component type(s) (REQUIRED). ADD: Built-in types like "cc.Sprite", "cc.Button", "cc.Label", "cc.RichText". Can be string or array. REMOVE: Must use exact CID from component_query list (format: "cc.Sprite@12345"). Common types: cc.Sprite (images), cc.Label (text), cc.Button (clickable).'
+                            description: 'Component type(s) (REQUIRED). ADD: Built-in types like "cc.Sprite", "cc.Button", "cc.Label", "cc.RichText". Can be string or array. REMOVE: use the exact `type` value returned by component_query (e.g. "cc.Sprite", or the compressed class id for user scripts). Common types: cc.Sprite (images), cc.Label (text), cc.Button (clickable).'
                         }
                     },
                     required: ['action', 'nodeUuid', 'componentType']
@@ -408,7 +408,7 @@ export class ComponentTools implements ToolExecutor {
         // 2. 查找type字段等于componentType的组件索引
         const componentIndex = allComponentsInfo.data.components.findIndex((comp: any) => comp.type === componentType);
         if (componentIndex === -1) {
-            return { success: false, error: `Component cid '${componentType}' not found on node '${nodeUuid}'. 请用getComponents获取type字段（cid）作为componentType。` };
+            return { success: false, error: `Component '${componentType}' not found on node '${nodeUuid}'. Use component_query (list action) to get the exact type value as componentType.` };
         }
 
         // 3. 尝试多种API方法移除组件
@@ -470,6 +470,12 @@ export class ComponentTools implements ToolExecutor {
 
             // 4. 再查一次确认是否移除
             const afterRemoveInfo = await this.getComponents(nodeUuid);
+            if (!afterRemoveInfo.success) {
+                return { success: false, error: 'Cannot verify removal: ' + afterRemoveInfo.error };
+            }
+            if (!removeSuccessful) {
+                return { success: false, error: 'All component removal APIs failed' };
+            }
             const stillExists = afterRemoveInfo.success && afterRemoveInfo.data?.components?.some((comp: any) => comp.type === componentType);
             console.log(`After removal - components count: ${afterRemoveInfo.data?.components?.length}, still exists: ${stillExists}`);
 
@@ -523,7 +529,7 @@ export class ComponentTools implements ToolExecutor {
                 if (result.success) {
                     return {
                         success: true,
-                        data: result.data.components
+                        data: { nodeUuid, components: result.data.components }
                     };
                 } else {
                     return result;
@@ -678,9 +684,13 @@ export class ComponentTools implements ToolExecutor {
             // 单个属性设置（propertyType是必需的）
             return await this.setComponentProperty(args);
         } else {
+            const missing: string[] = [];
+            if (!args.property) missing.push('property');
+            if (!args.propertyType) missing.push('propertyType');
+            if (args.value === undefined) missing.push('value');
             return {
                 success: false,
-                error: 'Invalid parameters. Use either single property format (property, propertyType, value) or batch format (properties). PropertyType is REQUIRED for single property setting!'
+                error: `Invalid parameters. Missing required field(s) for single property setting: ${missing.join(', ')}. Use either single property format (property, propertyType, value) or batch format (properties). PropertyType is REQUIRED for single property setting!`
             };
         }
     }
@@ -1033,18 +1043,34 @@ export class ComponentTools implements ToolExecutor {
                         path: propertyPath
                     });
                     
-                    // Determine asset type based on property name
-                    let assetType = 'cc.SpriteFrame'; // default
-                    if (property.toLowerCase().includes('texture')) {
-                        assetType = 'cc.Texture2D';
-                    } else if (property.toLowerCase().includes('material')) {
-                        assetType = 'cc.Material';
-                    } else if (property.toLowerCase().includes('font')) {
-                        assetType = 'cc.Font';
-                    } else if (property.toLowerCase().includes('clip')) {
-                        assetType = 'cc.AudioClip';
-                    } else if (finalPropertyType === 'prefab') {
-                        assetType = 'cc.Prefab';
+                    // Determine asset type: prefer an explicit hint, then the real class from the
+                    // component's own property metadata (same propertyMeta.type/.extends chain used
+                    // below for component references), only falling back to a name-based guess.
+                    let assetType: string | undefined = args.assetType || args.assetClass;
+                    if (!assetType) {
+                        const propertyMeta = targetComponent?.properties?.[property];
+                        if (propertyMeta && typeof propertyMeta === 'object') {
+                            if (typeof propertyMeta.type === 'string' && propertyMeta.type.startsWith('cc.')) {
+                                assetType = propertyMeta.type;
+                            } else if (Array.isArray(propertyMeta.extends)) {
+                                assetType = propertyMeta.extends.find((t: string) => typeof t === 'string' && t.startsWith('cc.') && t !== 'cc.Asset' && t !== 'cc.Object');
+                            }
+                        }
+                    }
+                    if (!assetType) {
+                        // Last-resort fallback: guess from the property name
+                        assetType = 'cc.SpriteFrame'; // default
+                        if (property.toLowerCase().includes('texture')) {
+                            assetType = 'cc.Texture2D';
+                        } else if (property.toLowerCase().includes('material')) {
+                            assetType = 'cc.Material';
+                        } else if (property.toLowerCase().includes('font')) {
+                            assetType = 'cc.Font';
+                        } else if (property.toLowerCase().includes('clip')) {
+                            assetType = 'cc.AudioClip';
+                        } else if (finalPropertyType === 'prefab') {
+                            assetType = 'cc.Prefab';
+                        }
                     }
                     
                     await Editor.Message.request('scene', 'set-property', {
@@ -1340,6 +1366,20 @@ export class ComponentTools implements ToolExecutor {
 
                 const verification = await this.verifyPropertyChange(nodeUuid, componentType, property, originalValue, actualExpectedValue);
 
+                if (!verification.verified) {
+                    return {
+                        success: false,
+                        error: `Failed to verify ${componentType}.${property}: expected ${JSON.stringify(actualExpectedValue)}, but actual value is ${JSON.stringify(verification.actualValue)}`,
+                        data: {
+                            nodeUuid,
+                            componentType,
+                            property,
+                            actualValue: verification.actualValue,
+                            changeVerified: verification.verified
+                        }
+                    };
+                }
+
                 return {
                     success: true,
                     message: `Successfully set ${componentType}.${property}`,
@@ -1452,47 +1492,23 @@ export class ComponentTools implements ToolExecutor {
             propertyExists = true;
         }
         
-        // 2. 从嵌套结构中查找 (如从测试数据看到的复杂结构)
+        // 2. 从嵌套结构中查找：extractComponentProperties已经返回解包后的properties map，
+        // 即 {propName: {...descriptor}}，直接遍历即可
         if (!propertyExists && component.properties && typeof component.properties === 'object') {
-            // 首先检查properties.value是否存在（这是我们在getComponents中看到的结构）
-            if (component.properties.value && typeof component.properties.value === 'object') {
-                const valueObj = component.properties.value;
-                for (const [key, propData] of Object.entries(valueObj)) {
-                    // 检查propData是否是一个有效的属性描述对象
-                    // 确保propData是对象且包含预期的属性结构
-                    if (this.isValidPropertyDescriptor(propData)) {
-                        const propInfo = propData as any;
-                        availableProperties.push(key);
-                        if (key === propertyName) {
-                            // 优先使用value属性，如果没有则使用propData本身
-                            try {
-                                const propKeys = Object.keys(propInfo);
-                                propertyValue = propKeys.includes('value') ? propInfo.value : propInfo;
-                            } catch (error) {
-                                // 如果检查失败，直接使用propInfo
-                                propertyValue = propInfo;
-                            }
-                            propertyExists = true;
+            for (const [key, propData] of Object.entries(component.properties)) {
+                if (this.isValidPropertyDescriptor(propData)) {
+                    const propInfo = propData as any;
+                    availableProperties.push(key);
+                    if (key === propertyName) {
+                        // 优先使用value属性，如果没有则使用propData本身
+                        try {
+                            const propKeys = Object.keys(propInfo);
+                            propertyValue = propKeys.includes('value') ? propInfo.value : propInfo;
+                        } catch (error) {
+                            // 如果检查失败，直接使用propInfo
+                            propertyValue = propInfo;
                         }
-                    }
-                }
-            } else {
-                // 备用方案：直接从properties查找
-                for (const [key, propData] of Object.entries(component.properties)) {
-                    if (this.isValidPropertyDescriptor(propData)) {
-                        const propInfo = propData as any;
-                        availableProperties.push(key);
-                        if (key === propertyName) {
-                            // 优先使用value属性，如果没有则使用propData本身
-                            try {
-                                const propKeys = Object.keys(propInfo);
-                                propertyValue = propKeys.includes('value') ? propInfo.value : propInfo;
-                            } catch (error) {
-                                // 如果检查失败，直接使用propInfo
-                                propertyValue = propInfo;
-                            }
-                            propertyExists = true;
-                        }
+                        propertyExists = true;
                     }
                 }
             }
@@ -2084,6 +2100,7 @@ export class ComponentTools implements ToolExecutor {
             const previousEventCount = currentClickEvents.length;
             let updatedClickEvents: any[] = [];
             let message = '';
+            let resolvedComponentId: string | undefined;
 
             switch (operation) {
                 case 'modify':
@@ -2210,6 +2227,17 @@ export class ComponentTools implements ToolExecutor {
                         };
                     }
 
+                    // 解析目标组件的真实cid（getComponents已暴露__type__/cid/type链，见顶部getComponents实现）。
+                    // 对于内置组件，cid === class name；对于用户脚本，cid是压缩后的class id，与名字不同，
+                    // Cocos在_componentId中存的是这个cid，不是名字。
+                    resolvedComponentId = targetComponent.type;
+                    if (!resolvedComponentId) {
+                        return {
+                            success: false,
+                            error: `Could not resolve component cid for '${componentName}' on target node '${targetNodeUuid}'`
+                        };
+                    }
+
                     // 验证 handler 方法是否存在于目标组件中
                     if (handlerName) {
                         try {
@@ -2286,7 +2314,7 @@ export class ComponentTools implements ToolExecutor {
                             },
                             _componentId: {
                                 name: "_componentId",
-                                value: componentName,
+                                value: resolvedComponentId,
                                 default: "",
                                 type: "String",
                                 readonly: false,
@@ -2481,6 +2509,14 @@ export class ComponentTools implements ToolExecutor {
                 switch (operation) {
                     case 'add':
                         verificationSuccess = verifiedEventCount === previousEventCount + 1;
+                        // 确认存储的是真实解析出的组件cid，而不是人类可读的组件名
+                        if (verificationSuccess) {
+                            const addedEvent = verifiedClickEvents[verifiedEventCount - 1];
+                            if (!addedEvent || addedEvent.value?._componentId?.value !== resolvedComponentId) {
+                                verificationSuccess = false;
+                                console.log(`Add verification failed: _componentId mismatch, expected '${resolvedComponentId}', got '${addedEvent?.value?._componentId?.value}'`);
+                            }
+                        }
                         break;
                     case 'remove':
                         verificationSuccess = verifiedEventCount === previousEventCount - 1;
