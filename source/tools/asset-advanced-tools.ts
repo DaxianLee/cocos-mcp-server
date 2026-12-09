@@ -987,9 +987,22 @@ export class AssetAdvancedTools implements ToolExecutor {
 
         try {
             const result: any = await Editor.Message.request('asset-db', 'move-asset', source, target, options);
-            // C5: null 表示移动未发生
+            // move-asset 在部分编辑器版本即使成功也返回 null，不能仅凭返回值判断失败，
+            // 需要再查询目标资源是否真的存在来确认
             if (!result) {
-                return { success: false, error: `Failed to move asset (source missing or target exists): ${source} -> ${target}` };
+                const targetInfo = await Editor.Message.request('asset-db', 'query-asset-info', target);
+                if (!targetInfo) {
+                    return { success: false, error: `Failed to move asset (source missing or target exists): ${source} -> ${target}` };
+                }
+                return {
+                    success: true,
+                    message: `✅ Asset moved successfully`,
+                    data: {
+                        uuid: targetInfo?.uuid,
+                        source: source,
+                        target: targetInfo?.url || target
+                    }
+                };
             }
             return {
                 success: true,
