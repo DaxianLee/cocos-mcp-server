@@ -596,6 +596,14 @@ export class PrefabTools implements ToolExecutor {
             // 第四步：更新预制体文件内容
             console.log('更新预制体文件内容...');
             const updateResult = await this.updateAssetWithAssetDB(savePath, prefabContentString);
+            // WHY: 这一步写入真正的预制体数据；失败则文件仍是第二步的占位内容，预制体不可用
+            if (!updateResult.success) {
+                return {
+                    success: false,
+                    error: `预制体内容写入失败，生成的预制体不可用: ${updateResult.error}`,
+                    data: { prefabUuid: actualPrefabUuid, prefabPath: savePath, createAssetResult: createResult }
+                };
+            }
 
             // 第五步：创建对应的meta文件（使用实际UUID）
             console.log('创建预制体meta文件...');
@@ -610,8 +618,15 @@ export class PrefabTools implements ToolExecutor {
             console.log('尝试将原始节点转换为预制体实例...');
             const convertResult = await this.convertNodeToPrefabInstance(nodeUuid, actualPrefabUuid, savePath);
 
+            // meta/reimport/convert 失败不影响已写入磁盘的预制体文件可用性，仅作为警告附带返回
+            const warnings: string[] = [];
+            if (!metaResult.success) warnings.push(`meta文件写入失败: ${metaResult.error}`);
+            if (!reimportResult.success) warnings.push(`资源重新导入失败: ${reimportResult.error}`);
+            if (!convertResult.success) warnings.push(`原始节点未转换为预制体实例: ${convertResult.error}`);
+
             return {
                 success: true,
+                warning: warnings.length > 0 ? warnings.join('; ') : undefined,
                 data: {
                     prefabUuid: actualPrefabUuid,
                     prefabPath: savePath,
@@ -1798,7 +1813,8 @@ export class PrefabTools implements ToolExecutor {
             const prefabAssetUuid = nodeInfo.__prefab__.uuid;
 
             // 使用正确的API: restore-prefab
-            (Editor.Message.request as any)('scene', 'restore-prefab', nodeUuid, prefabAssetUuid);
+            // WHY: 缺少 await 会导致操作尚未完成就返回 success，且异常被吞掉
+            await (Editor.Message.request as any)('scene', 'restore-prefab', nodeUuid, prefabAssetUuid);
 
             return {
                 success: true,
@@ -1808,7 +1824,7 @@ export class PrefabTools implements ToolExecutor {
                 }
             };
         } catch (error) {
-            return { success: false, error: `Failed to get node info: ${error}` };
+            return { success: false, error: `Failed to revert prefab: ${error}` };
         }
     }
 
@@ -3276,12 +3292,14 @@ export class PrefabTools implements ToolExecutor {
                     // 检查节点是否还有预制体属性
                     const isPrefabInstance = nodeInfo && (nodeInfo as any).__prefab__ && (nodeInfo as any).__prefab__.uuid;
 
+                    // WHY: 验证显示节点仍是预制体实例时，不能报告成功
                     return {
-                        success: true,
+                        success: !isPrefabInstance,
+                        error: isPrefabInstance ? '预制体链接解除未完全成功，节点仍是预制体实例' : undefined,
                         data: {
                             nodeUuid: nodeUuid,
                             message: isPrefabInstance ?
-                                '预制体链接解除可能未完全成功，请检查编辑器界面' :
+                                '预制体链接解除未完全成功，节点仍是预制体实例' :
                                 '预制体实例已成功转换为普通节点',
                             result: result,
                             isPrefabInstance: isPrefabInstance,
@@ -3462,10 +3480,15 @@ export class PrefabTools implements ToolExecutor {
             const prefabUuid = assetInfo.uuid;
             console.log(`预制体 UUID: ${prefabUuid}`);
 
+            // WHY: 三次尝试都吞异常，之前无论结果如何都返回success:true；
+            // 现在记录各自是否成功，三者全部失败时才报告失败
+            let anyStepSucceeded = false;
+
             // 2. 根据编辑器日志，首先打开预制体资源 (就像双击预制体文件)
             try {
                 await Editor.Message.request('asset-db', 'open-asset', prefabPath);
                 console.log('预制体资源打开请求已发送');
+                anyStepSucceeded = true;
             } catch (openError) {
                 console.log('打开预制体资源失败:', openError);
             }
@@ -3481,6 +3504,7 @@ export class PrefabTools implements ToolExecutor {
                     prefabUuid
                 ]);
                 console.log('预制体预览模式设置成功');
+                anyStepSucceeded = true;
             } catch (previewError) {
                 console.log('预制体预览模式设置失败:', previewError);
             }
@@ -3493,8 +3517,16 @@ export class PrefabTools implements ToolExecutor {
                     expandLevels: ['0']
                 });
                 console.log('Hierarchy预制体编辑模式设置成功');
+                anyStepSucceeded = true;
             } catch (hierarchyError) {
                 console.log('设置Hierarchy预制体编辑模式失败:', hierarchyError);
+            }
+
+            if (!anyStepSucceeded) {
+                return {
+                    success: false,
+                    error: '进入预制体编辑模式失败: open-asset、call-preview-function、hierarchy.staging 均失败'
+                };
             }
 
             // 6. 等待编辑器完全处理
@@ -3545,11 +3577,23 @@ export class PrefabTools implements ToolExecutor {
 
             // 2. 调用 scene.save-scene 保存当前编辑状态 (基于日志)
             // 这会将当前场景的编辑状态保存到内存中
+            // WHY: 这是本方法里唯一实际执行保存的调用，之前吞掉异常且忽略返回值，
+            // 导致保存失败时仍返回 success:true
+            let saveSceneOk = false;
             try {
-                await Editor.Message.request('scene', 'save-scene');
-                console.log('场景状态已保存到内存');
+                saveSceneOk = await Editor.Message.request('scene', 'save-scene');
+                console.log('场景状态已保存到内存:', saveSceneOk);
             } catch (saveSceneError) {
-                console.log('保存场景状态失败:', saveSceneError);
+                return {
+                    success: false,
+                    error: `保存预制体失败: ${saveSceneError}`
+                };
+            }
+            if (!saveSceneOk) {
+                return {
+                    success: false,
+                    error: '保存预制体失败: scene.save-scene 返回失败'
+                };
             }
 
             // 3. 查询预制体元数据
