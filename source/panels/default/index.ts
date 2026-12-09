@@ -258,10 +258,10 @@ module.exports = Editor.Panel.define({
                             const settingsData = {
                                 port: settings.value.port,
                                 autoStart: settings.value.autoStart,
-                                debugLog: settings.value.debugLog,
+                                enableDebugLog: settings.value.debugLog,
                                 maxConnections: settings.value.maxConnections
                             };
-                            
+
                             const result = await Editor.Message.request('cocos-mcp-server', 'update-settings', settingsData);
                             console.log('[Vue App] Save settings result:', result);
                             settingsChanged.value = false;

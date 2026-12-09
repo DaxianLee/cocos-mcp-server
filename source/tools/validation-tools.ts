@@ -128,13 +128,16 @@ export class ValidationTools implements ToolExecutor {
     }
 
     private async createSafeStringValue(value: string): Promise<ToolResponse> {
-        const safeValue = this.escapJsonString(value);
+        // JSON.stringify 本身即可正确转义引号、反斜杠及所有控制字符；
+        // 旧的 escapJsonString 用 \b（单词边界断言）误代替反斜杠退格，已废弃
+        const jsonReady = JSON.stringify(value);
+        const safeValue = jsonReady.slice(1, -1);
         return {
             success: true,
             data: {
                 originalValue: value,
                 safeValue: safeValue,
-                jsonReady: JSON.stringify(safeValue),
+                jsonReady: jsonReady,
                 usage: `Use "${safeValue}" in your JSON parameters`
             }
         };
@@ -170,17 +173,6 @@ export class ValidationTools implements ToolExecutor {
                 error: `Failed to format MCP request: ${error.message}`
             };
         }
-    }
-
-    private escapJsonString(str: string): string {
-        return str
-            .replace(/\\/g, '\\\\')  // Escape backslashes first
-            .replace(/"/g, '\\"')    // Escape quotes
-            .replace(/\n/g, '\\n')   // Escape newlines
-            .replace(/\r/g, '\\r')   // Escape carriage returns
-            .replace(/\t/g, '\\t')   // Escape tabs
-            .replace(/\f/g, '\\f')   // Escape form feeds
-            .replace(/\b/g, '\\b');  // Escape backspaces
     }
 
     private validateAgainstSchema(data: any, schema: any): { valid: boolean; errors: string[]; suggestions: string[] } {
