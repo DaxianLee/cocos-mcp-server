@@ -111,6 +111,38 @@ export const methods: { [key: string]: (...any: any) => any } = {
     /**
      * Get scene hierarchy
      */
+    /**
+     * Find nodes carrying a component of the given class (subclasses included)
+     */
+    findNodesByComponent(componentType: string, includeInactive: boolean = true) {
+        try {
+            const { director, js } = require('cc');
+            const scene = director.getScene();
+            if (!scene) {
+                return { success: false, error: 'No active scene' };
+            }
+            const ComponentClass = js.getClassByName(componentType);
+            if (!ComponentClass) {
+                return { success: false, error: `Component type ${componentType} not found` };
+            }
+            const nodes: any[] = [];
+            const walk = (node: any, path: string) => {
+                if ((includeInactive || node.activeInHierarchy) && node.getComponent(ComponentClass)) {
+                    nodes.push({ uuid: node.uuid, name: node.name, path, active: node.active });
+                }
+                for (const child of node.children || []) {
+                    walk(child, path ? `${path}/${child.name}` : child.name);
+                }
+            };
+            for (const child of scene.children) {
+                walk(child, child.name);
+            }
+            return { success: true, data: { componentType, count: nodes.length, nodes } };
+        } catch (error: any) {
+            return { success: false, error: error.message };
+        }
+    },
+
     getSceneHierarchy(includeComponents: boolean = false) {
         try {
             const { director, js } = require('cc');

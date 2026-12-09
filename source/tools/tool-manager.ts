@@ -118,6 +118,7 @@ export class ToolManager {
             const { ReferenceImageTools } = require('./reference-image-tools');
             const { AssetAdvancedTools } = require('./asset-advanced-tools');
             const { ValidationTools } = require('./validation-tools');
+            const { BatchTools } = require('./batch-tools');
 
             // 初始化工具实例
             const tools = {
@@ -133,7 +134,8 @@ export class ToolManager {
                 sceneView: new SceneViewTools(),
                 referenceImage: new ReferenceImageTools(),
                 assetAdvanced: new AssetAdvancedTools(),
-                validation: new ValidationTools()
+                validation: new ValidationTools(),
+                batch: new BatchTools()
             };
 
             // 从每个工具类获取工具列表

@@ -20,8 +20,8 @@ export class NodeTools implements ToolExecutor {
                     properties: {
                         action: {
                             type: 'string',
-                            enum: ['info', 'find', 'find_by_name', 'find_by_path', 'list_all', 'detect_type', 'tree', 'get_selection', 'select'],
-                            description: 'Search/query operation: "info" = get complete node details (requires uuid) | "find" = search by partial name match (requires pattern) | "find_by_name" = find exact name (requires name) | "list_all" = get all scene nodes | "detect_type" = determine 2D/3D type (requires uuid) | "tree" = get hierarchical structure (optional uuid for subtree) | "find_by_path" = find node by slash path from scene root, e.g. "Canvas/UI/btnClose" (requires path) | "get_selection" = nodes the user currently selected in the editor | "select" = select nodes in the editor (requires uuids)'
+                            enum: ['info', 'find', 'find_by_name', 'find_by_path', 'find_by_component', 'list_all', 'detect_type', 'tree', 'get_selection', 'select'],
+                            description: 'Search/query operation: "info" = get complete node details (requires uuid) | "find" = search by partial name match (requires pattern) | "find_by_name" = find exact name (requires name) | "list_all" = get all scene nodes | "detect_type" = determine 2D/3D type (requires uuid) | "tree" = get hierarchical structure (optional uuid for subtree) | "find_by_path" = find node by slash path from scene root, e.g. "Canvas/UI/btnClose" (requires path) | "find_by_component" = find all nodes having a component type, e.g. "cc.Button" (requires componentType) | "get_selection" = nodes the user currently selected in the editor | "select" = select nodes in the editor (requires uuids)'
                         },
                         uuid: {
                             type: 'string',
@@ -38,6 +38,10 @@ export class NodeTools implements ToolExecutor {
                         path: {
                             type: 'string',
                             description: 'Slash-separated node path from the scene root (REQUIRED for find_by_path). Example: "Canvas/UI/btnClose". Do not include the scene name.'
+                        },
+                        componentType: {
+                            type: 'string',
+                            description: 'Component class name (REQUIRED for find_by_component). Examples: "cc.Button", "cc.Label", or a custom script class name. Subclasses match too.'
                         },
                         uuids: {
                             type: 'array',
@@ -439,6 +443,16 @@ export class NodeTools implements ToolExecutor {
                     return { success: false, error: 'Path required for find_by_path action' };
                 }
                 return await this.findNodeByPath(args.path);
+
+            case 'find_by_component':
+                if (!args.componentType) {
+                    return { success: false, error: 'componentType required for find_by_component action' };
+                }
+                return await Editor.Message.request('scene', 'execute-scene-script', {
+                    name: 'cocos-mcp-server',
+                    method: 'findNodesByComponent',
+                    args: [args.componentType]
+                });
 
             case 'get_selection':
                 return { success: true, data: { uuids: Editor.Selection.getSelected('node') } };
