@@ -423,12 +423,37 @@ export class ReferenceImageTools implements ToolExecutor {
 
     private async clearAllReferenceImages(): Promise<ToolResponse> {
         try {
-            // Remove all reference images by calling remove-image without paths
-            await Editor.Message.request('reference-image', 'remove-image');
+            // WHY: 'remove-image' 不带参数时并不保证真的清空，之前不校验就直接报成功；
+            // 改为先查出当前所有图片路径，逐个按单图 remove 的调用方式删除，再复查确认
+            const cfg: any = await Editor.Message.request('reference-image', 'query-config');
+            const images = Array.isArray(cfg?.images) ? cfg.images : [];
+            const paths: string[] = images.map((img: any) => img.path).filter(Boolean);
+
+            if (paths.length === 0) {
+                return {
+                    success: true,
+                    message: 'No reference images to clear',
+                    data: { removedCount: 0 }
+                };
+            }
+
+            // 与单图 remove 动作相同的调用形式：一次调用，传入路径数组
+            await Editor.Message.request('reference-image', 'remove-image', paths);
+
+            const afterCfg: any = await Editor.Message.request('reference-image', 'query-config');
+            const remaining = Array.isArray(afterCfg?.images) ? afterCfg.images : [];
+            if (remaining.length > 0) {
+                return {
+                    success: false,
+                    error: `Failed to clear all reference images, ${remaining.length} remaining`,
+                    data: { removedCount: paths.length - remaining.length, remaining: remaining.map((img: any) => img.path) }
+                };
+            }
 
             return {
                 success: true,
-                message: 'All reference images cleared'
+                message: `Removed ${paths.length} reference image(s)`,
+                data: { removedCount: paths.length }
             };
         } catch (err: any) {
             return { success: false, error: err.message };
@@ -470,15 +495,29 @@ export class ReferenceImageTools implements ToolExecutor {
 
     private async handleImageTransform(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
+        // WHY: 缺参数时不能把 undefined 转发给 editor（会被当作合法调用并报成功）；
+        // 用 === undefined 判断，因为 0 是合法值
         switch (action) {
             case 'set_position':
+                if (args.x === undefined || args.y === undefined) {
+                    return { success: false, error: 'set_position requires both x and y' };
+                }
                 return await this.setReferenceImagePosition(args.x, args.y);
             case 'set_scale':
+                if (args.sx === undefined || args.sy === undefined) {
+                    return { success: false, error: 'set_scale requires both sx and sy' };
+                }
                 return await this.setReferenceImageScale(args.sx, args.sy);
             case 'set_opacity':
+                if (args.opacity === undefined) {
+                    return { success: false, error: 'set_opacity requires opacity' };
+                }
                 return await this.setReferenceImageOpacity(args.opacity);
             case 'set_data':
+                if (args.key === undefined || args.value === undefined) {
+                    return { success: false, error: 'set_data requires both key and value' };
+                }
                 return await this.setReferenceImageData(args.key, args.value);
             default:
                 return { success: false, error: `Unknown image transform action: ${action}` };
