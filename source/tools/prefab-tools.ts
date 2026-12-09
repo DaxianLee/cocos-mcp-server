@@ -2,6 +2,11 @@ import { ToolDefinition, ToolResponse, ToolExecutor, PrefabInfo } from '../types
 import { readSettings } from '../settings';
 
 export class PrefabTools implements ToolExecutor {
+    // exitPrefabEditMode 之前默认硬编码 'db://assets/scene.scene'（项目里并不存在），
+    // 一旦用户没传 scenePath 就会把当前（可能是真实、未保存）的场景切换丢失；
+    // 现在在 enter 时记录真正打开的场景路径，exit 时优先用它
+    private previousScenePath: string | null = null;
+
     getTools(): ToolDefinition[] {
         return [
             // 1. Browse prefabs - Query and information
@@ -1810,11 +1815,9 @@ export class PrefabTools implements ToolExecutor {
                 };
             }
 
-            const prefabAssetUuid = nodeInfo.__prefab__.uuid;
-
-            // 使用正确的API: restore-prefab
-            // WHY: 缺少 await 会导致操作尚未完成就返回 success，且异常被吞掉
-            await (Editor.Message.request as any)('scene', 'restore-prefab', nodeUuid, prefabAssetUuid);
+            // restore-prefab 的真实签名是单个 { uuid } 选项对象（节点 uuid），
+            // 之前传两个位置参数不会抛错但什么也没做，导致 revert 静默失效
+            await Editor.Message.request('scene', 'restore-prefab', { uuid: nodeUuid } as any);
 
             return {
                 success: true,
@@ -3480,6 +3483,17 @@ export class PrefabTools implements ToolExecutor {
             const prefabUuid = assetInfo.uuid;
             console.log(`预制体 UUID: ${prefabUuid}`);
 
+            // 记录进入编辑前真正打开的场景，供 exit 时正确切回（而不是硬编码路径）
+            try {
+                const tree: any = await Editor.Message.request('scene', 'query-node-tree');
+                if (tree && tree.uuid) {
+                    const scenePath = await Editor.Message.request('asset-db', 'query-path', tree.uuid);
+                    this.previousScenePath = scenePath || null;
+                }
+            } catch (captureError) {
+                console.log('记录当前场景失败:', captureError);
+            }
+
             // WHY: 三次尝试都吞异常，之前无论结果如何都返回success:true；
             // 现在记录各自是否成功，三者全部失败时才报告失败
             let anyStepSucceeded = false;
@@ -3635,17 +3649,24 @@ export class PrefabTools implements ToolExecutor {
     // 退出预制体编辑模式 - 切换回场景
     private async exitPrefabEditMode(scenePath?: string): Promise<ToolResponse> {
         try {
-            console.log(`开始退出预制体编辑模式，切换到场景: ${scenePath || 'db://assets/scene.scene'}`);
+            // 优先使用调用方显式传入的路径，其次用 enter 时记录的真实场景路径；
+            // 两者都没有就报错，绝不再回退到一个项目里可能根本不存在的硬编码路径
+            const targetScene = scenePath || this.previousScenePath;
+            console.log(`开始退出预制体编辑模式，切换到场景: ${targetScene}`);
 
-            // 1. 确定目标场景路径
-            const targetScene = scenePath || 'db://assets/scene.scene';
+            if (!targetScene) {
+                return {
+                    success: false,
+                    error: '无法确定要切换回的场景：未传入 scenePath，且没有记录到进入编辑模式前的场景路径'
+                };
+            }
 
             // 2. 查询目标场景信息
             const sceneAssetInfo = await Editor.Message.request('asset-db', 'query-asset-info', targetScene);
             if (!sceneAssetInfo) {
                 return {
                     success: false,
-                    error: '目标场景不存在'
+                    error: `目标场景不存在: ${targetScene}`
                 };
             }
 
@@ -3678,6 +3699,8 @@ export class PrefabTools implements ToolExecutor {
             } catch (queryError) {
                 console.log('查询当前场景失败:', queryError);
             }
+
+            this.previousScenePath = null;
 
             return {
                 success: true,
