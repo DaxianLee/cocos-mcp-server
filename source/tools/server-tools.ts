@@ -112,8 +112,7 @@ export class ServerTools implements ToolExecutor {
             ]);
 
             const status: any = {
-                timestamp: new Date().toISOString(),
-                serverRunning: true
+                timestamp: new Date().toISOString()
             };
 
             if (ipListResult.status === 'fulfilled' && ipListResult.value.success) {
@@ -124,6 +123,11 @@ export class ServerTools implements ToolExecutor {
                 status.ipCount = 0;
                 status.ipError = ipListResult.status === 'rejected' ? ipListResult.reason : ipListResult.value.error;
             }
+
+            // serverRunning must reflect whether the port query actually succeeded, not be
+            // hardcoded - queryServerPort() returns {success:false} rather than throwing on
+            // failure, so Promise.allSettled always "fulfills" even on logical failure.
+            status.serverRunning = portResult.status === 'fulfilled' && portResult.value?.success === true;
 
             if (portResult.status === 'fulfilled' && portResult.value.success) {
                 status.port = portResult.value.data.port;
@@ -151,38 +155,75 @@ export class ServerTools implements ToolExecutor {
     private async checkServerConnectivity(timeout: number = 5000): Promise<ToolResponse> {
         const startTime = Date.now();
 
+        // Editor.Message.request('server','query-port') is purely in-process IPC - it says
+        // nothing about whether the MCP server's own TCP port is actually reachable. Open a
+        // real socket to that port to test real connectivity.
+        let port: number;
         try {
-            const testPromise = Editor.Message.request('server', 'query-port');
-            const timeoutPromise = new Promise((_, reject) => {
-                setTimeout(() => reject(new Error('Connection timeout')), timeout);
-            });
-
-            await Promise.race([testPromise, timeoutPromise]);
-
-            const responseTime = Date.now() - startTime;
-
-            return {
-                success: true,
-                data: {
-                    connected: true,
-                    responseTime: responseTime,
-                    timeout: timeout,
-                    message: `Server connectivity confirmed in ${responseTime}ms`
-                }
-            };
+            port = await Editor.Message.request('server', 'query-port');
         } catch (err: any) {
-            const responseTime = Date.now() - startTime;
-
             return {
                 success: false,
                 data: {
                     connected: false,
-                    responseTime: responseTime,
+                    responseTime: Date.now() - startTime,
                     timeout: timeout,
                     error: err.message
                 }
             };
         }
+
+        const net = require('net');
+        return new Promise<ToolResponse>((resolve) => {
+            let settled = false;
+            const socket = net.connect({ host: '127.0.0.1', port });
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                socket.destroy();
+                resolve({
+                    success: false,
+                    data: {
+                        connected: false,
+                        responseTime: Date.now() - startTime,
+                        timeout: timeout,
+                        error: 'Connection timeout'
+                    }
+                });
+            }, timeout);
+
+            socket.once('connect', () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                socket.end();
+                const responseTime = Date.now() - startTime;
+                resolve({
+                    success: true,
+                    data: {
+                        connected: true,
+                        responseTime: responseTime,
+                        timeout: timeout,
+                        message: `Server connectivity confirmed in ${responseTime}ms`
+                    }
+                });
+            });
+
+            socket.once('error', (err: any) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve({
+                    success: false,
+                    data: {
+                        connected: false,
+                        responseTime: Date.now() - startTime,
+                        timeout: timeout,
+                        error: err.message
+                    }
+                });
+            });
+        });
     }
 
     private async getNetworkInterfaces(): Promise<ToolResponse> {

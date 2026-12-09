@@ -211,20 +211,24 @@ export class PreferencesTools implements ToolExecutor {
         }
 
         const trimmedCategory = category.trim();
-        const requestArgs = [trimmedCategory];
-        if (path && typeof path === 'string' && path.trim().length > 0) {
-            requestArgs.push(path.trim());
-        }
-        requestArgs.push(scope);
+        // query-config typings: params [name, path?, protocol?] - path phải giữ đúng vị trí (undefined nếu không có),
+        // nếu không scope sẽ bị dồn vào vị trí path và editor trả config:null cho mọi category
+        const trimmedPath = path && typeof path === 'string' && path.trim().length > 0 ? path.trim() : undefined;
 
         try {
-            const config = await (Editor.Message.request as any)('preferences', 'query-config', ...requestArgs);
+            const config = await (Editor.Message.request as any)('preferences', 'query-config', trimmedCategory, trimmedPath, scope);
+            if (config === null || config === undefined) {
+                return {
+                    success: false,
+                    error: `No configuration returned for category '${trimmedCategory}' (scope '${scope}')`
+                };
+            }
             return {
                 success: true,
-                message: `✅ Configuration retrieved for ${trimmedCategory}${path ? `.${path.trim()}` : ''}`,
+                message: `✅ Configuration retrieved for ${trimmedCategory}${trimmedPath ? `.${trimmedPath}` : ''}`,
                 data: {
                     category: trimmedCategory,
-                    path: path ? path.trim() : undefined,
+                    path: trimmedPath,
                     scope,
                     config
                 }

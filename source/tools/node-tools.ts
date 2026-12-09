@@ -5,6 +5,9 @@ declare const Editor: any;
 
 export class NodeTools implements ToolExecutor {
     private componentTools = new ComponentTools();
+    // paste 的 schema 把 uuids 文档化成 copy/cut 的参数，但实际调用时没传 uuids 会直接报错；
+    // 记住最近一次成功 copy/cut 的 uuids，paste 省略时兜底使用
+    private lastClipboardUuids: string[] | null = null;
     
     getTools(): ToolDefinition[] {
         return [
@@ -17,8 +20,8 @@ export class NodeTools implements ToolExecutor {
                     properties: {
                         action: {
                             type: 'string',
-                            enum: ['info', 'find', 'find_by_name', 'list_all', 'detect_type', 'tree'],
-                            description: 'Search/query operation: "info" = get complete node details (requires uuid) | "find" = search by partial name match (requires pattern) | "find_by_name" = find exact name (requires name) | "list_all" = get all scene nodes | "detect_type" = determine 2D/3D type (requires uuid) | "tree" = get hierarchical structure (optional uuid for subtree)'
+                            enum: ['info', 'find', 'find_by_name', 'find_by_path', 'find_by_component', 'list_all', 'detect_type', 'tree', 'get_selection', 'select'],
+                            description: 'Search/query operation: "info" = get complete node details (requires uuid) | "find" = search by partial name match (requires pattern) | "find_by_name" = find exact name (requires name) | "list_all" = get all scene nodes | "detect_type" = determine 2D/3D type (requires uuid) | "tree" = get hierarchical structure (optional uuid for subtree) | "find_by_path" = find node by slash path from scene root, e.g. "Canvas/UI/btnClose" (requires path) | "find_by_component" = find all nodes having a component type, e.g. "cc.Button" (requires componentType) | "get_selection" = nodes the user currently selected in the editor | "select" = select nodes in the editor (requires uuids)'
                         },
                         uuid: {
                             type: 'string',
@@ -31,6 +34,19 @@ export class NodeTools implements ToolExecutor {
                         name: {
                             type: 'string',
                             description: 'Exact node name (REQUIRED for find_by_name action). Must match perfectly including case and spaces. Examples: "MainCamera", "UI Root", "Background Image". Use find action for partial matches.'
+                        },
+                        path: {
+                            type: 'string',
+                            description: 'Slash-separated node path from the scene root (REQUIRED for find_by_path). Example: "Canvas/UI/btnClose". Do not include the scene name.'
+                        },
+                        componentType: {
+                            type: 'string',
+                            description: 'Component class name (REQUIRED for find_by_component). Examples: "cc.Button", "cc.Label", or a custom script class name. Subclasses match too.'
+                        },
+                        uuids: {
+                            type: 'array',
+                            items: { type: 'string' },
+                            description: 'Node UUIDs to select (REQUIRED for select action). Replaces the current selection.'
                         },
                         exactMatch: {
                             type: 'boolean',
@@ -422,6 +438,33 @@ export class NodeTools implements ToolExecutor {
                 }
                 return await this.findNodeByName(args.name);
                 
+            case 'find_by_path':
+                if (!args.path) {
+                    return { success: false, error: 'Path required for find_by_path action' };
+                }
+                return await this.findNodeByPath(args.path);
+
+            case 'find_by_component':
+                if (!args.componentType) {
+                    return { success: false, error: 'componentType required for find_by_component action' };
+                }
+                return await Editor.Message.request('scene', 'execute-scene-script', {
+                    name: 'cocos-mcp-server',
+                    method: 'findNodesByComponent',
+                    args: [args.componentType]
+                });
+
+            case 'get_selection':
+                return { success: true, data: { uuids: Editor.Selection.getSelected('node') } };
+
+            case 'select':
+                if (!Array.isArray(args.uuids) || args.uuids.length === 0) {
+                    return { success: false, error: 'uuids (non-empty array) required for select action' };
+                }
+                Editor.Selection.clear('node');
+                Editor.Selection.select('node', args.uuids);
+                return { success: true, data: { uuids: Editor.Selection.getSelected('node') } };
+
             case 'list_all':
                 return await this.getAllNodes();
                 
@@ -598,7 +641,35 @@ export class NodeTools implements ToolExecutor {
             if (args.components && args.components.length > 0) {
                 createNodeOptions.components = args.components;
             } else if (args.nodeType && args.nodeType !== 'Node' && !finalAssetUuid) {
-                createNodeOptions.components = [args.nodeType];
+                // '2DNode'/'3DNode' are schema-level aliases, NOT component types.
+                // Passing them straight through makes create-node silently ignore them,
+                // so a 2DNode came out with no cc.UITransform and no error reported.
+                // '2DNode'/'3DNode' 只是 schema 别名，不是组件类型，
+                // 直接透传会被 create-node 静默忽略，导致 2D 节点没有 cc.UITransform
+                const NODE_TYPE_COMPONENTS: Record<string, string[]> = {
+                    '2DNode': ['cc.UITransform'],
+                    '3DNode': []
+                };
+                const mapped = NODE_TYPE_COMPONENTS[args.nodeType];
+                if (mapped === undefined) {
+                    return {
+                        success: false,
+                        error: `Unknown nodeType '${args.nodeType}'. Valid values: Node, 2DNode, 3DNode. To attach specific components, use the 'components' parameter with real types like ["cc.UITransform", "cc.Sprite"].`
+                    };
+                }
+                if (mapped.length > 0) {
+                    createNodeOptions.components = mapped;
+                    // create-node's `components` option does not reliably attach the
+                    // component by itself (confirmed against a live 3.8.8 editor — the
+                    // node comes back with an empty __comps__). The actual attach happens
+                    // in the add-components loop below, which reads args.components, not
+                    // createNodeOptions.components, so it must be kept in sync here too.
+                    // create-node 的 components 选项不会可靠地挂载组件（已在真实 3.8.8
+                    // 编辑器中验证：返回的节点 __comps__ 为空）。真正挂载在下面的
+                    // add-components 循环里完成，而该循环读的是 args.components，
+                    // 所以这里必须同步写入
+                    args.components = mapped;
+                }
             }
 
             if (args.keepWorldTransform) {
@@ -611,21 +682,31 @@ export class NodeTools implements ToolExecutor {
             const nodeUuid = await Editor.Message.request('scene', 'create-node', createNodeOptions);
             const uuid = Array.isArray(nodeUuid) ? nodeUuid[0] : nodeUuid;
 
+            // 没有 uuid 说明节点根本没建出来，不能报 success:true
+            if (!uuid) {
+                return {
+                    success: false,
+                    error: `create-node did not return a uuid. Args: ${JSON.stringify(args)}`
+                };
+            }
+
             // Handle sibling index
+            // set-parent 本身不处理同级顺序，必须额外调用 move-array-element 才会生效
+            // （与 moveNode 中的 siblingIndex 是同一个缺陷，复用 reorderChild）
             if (args.siblingIndex !== undefined && args.siblingIndex >= 0 && uuid && targetParentUuid) {
                 try {
                     await new Promise(r => setTimeout(r, 100));
-                    await Editor.Message.request('scene', 'set-parent', {
-                        parent: targetParentUuid,
-                        uuids: [uuid],
-                        keepWorldTransform: args.keepWorldTransform || false
-                    });
+                    const reorderError = await this.reorderChild(targetParentUuid, uuid, args.siblingIndex);
+                    if (reorderError) {
+                        console.warn('Failed to set sibling index:', reorderError.error);
+                    }
                 } catch (err) {
                     console.warn('Failed to set sibling index:', err);
                 }
             }
 
             // Add components if provided
+            const failedComponents: string[] = [];
             if (args.components && args.components.length > 0 && uuid) {
                 try {
                     await new Promise(r => setTimeout(r, 100));
@@ -639,14 +720,25 @@ export class NodeTools implements ToolExecutor {
                                 console.log(`Component ${componentType} added successfully`);
                             } else {
                                 console.warn(`Failed to add component ${componentType}:`, result.error);
+                                failedComponents.push(componentType);
                             }
                         } catch (err) {
                             console.warn(`Failed to add component ${componentType}:`, err);
+                            failedComponents.push(componentType);
                         }
                     }
                 } catch (err) {
                     console.warn('Failed to add components:', err);
                 }
+            }
+
+            // 组件没挂上不能当作创建成功；把已经建出来的 uuid 带回去，方便重试/删除
+            if (failedComponents.length > 0) {
+                return {
+                    success: false,
+                    error: `Node created but failed to attach component(s): ${failedComponents.join(', ')}`,
+                    data: { uuid: uuid, name: args.name, parentUuid: targetParentUuid }
+                };
             }
 
             // Set initial transform if provided
@@ -731,9 +823,16 @@ export class NodeTools implements ToolExecutor {
                 scale: nodeData.scale?.value || { x: 1, y: 1, z: 1 },
                 parent: nodeData.parent?.value?.uuid || null,
                 children: nodeData.children || [],
+                // query-node returns the component type under different keys depending
+                // on the component (__type__ for engine comps, cid for scripts), so try
+                // the same chain component-tools uses — otherwise every type reads 'Unknown'.
+                // query-node 返回的组件类型字段不统一，需与 component-tools 保持同样的回退链
                 components: (nodeData.__comps__ || []).map((comp: any) => ({
-                    type: comp.__type__ || 'Unknown',
-                    enabled: comp.enabled !== undefined ? comp.enabled : true
+                    type: comp.__type__ || comp.cid || comp.type
+                        || comp.value?.__type__ || comp.value?.cid || 'Unknown',
+                    enabled: comp.value?.enabled?.value !== undefined
+                        ? comp.value.enabled.value
+                        : (comp.enabled !== undefined ? comp.enabled : true)
                 })),
                 layer: nodeData.layer?.value || 1073741824,
                 mobility: nodeData.mobility?.value || 0
@@ -824,33 +923,35 @@ export class NodeTools implements ToolExecutor {
             const tree = await Editor.Message.request('scene', 'query-node-tree');
             const nodes: any[] = [];
 
-            const traverseTree = (node: any) => {
-                nodes.push({
-                    uuid: node.uuid,
-                    name: node.name,
-                    type: node.type,
-                    active: node.active,
-                    path: this.getNodePath(node)
-                });
-
-                if (node.children) {
-                    for (const child of node.children) {
-                        traverseTree(child);
-                    }
+            // path is relative to the scene root (scene itself = ''), the format find_by_path accepts
+            const traverseTree = (node: any, path: string) => {
+                nodes.push({ uuid: node.uuid, name: node.name, type: node.type, active: node.active, path });
+                for (const child of node.children || []) {
+                    traverseTree(child, path ? `${path}/${child.name}` : child.name);
                 }
             };
 
-            if (tree && tree.children) {
-                traverseTree(tree);
+            if (tree) {
+                traverseTree(tree, '');
             }
 
-            return {
-                success: true,
-                data: {
-                    totalNodes: nodes.length,
-                    nodes: nodes
+            return { success: true, data: { totalNodes: nodes.length, nodes } };
+        } catch (err: any) {
+            return { success: false, error: err.message };
+        }
+    }
+
+    private async findNodeByPath(path: string): Promise<ToolResponse> {
+        try {
+            const tree: any = await Editor.Message.request('scene', 'query-node-tree');
+            let current = tree;
+            for (const part of path.split('/').filter(Boolean)) {
+                current = (current?.children || []).find((c: any) => c.name === part);
+                if (!current) {
+                    return { success: false, error: `Node not found at path: ${path} (no child "${part}")` };
                 }
-            };
+            }
+            return { success: true, data: { uuid: current.uuid, name: current.name, path } };
         } catch (err: any) {
             return { success: false, error: err.message };
         }
@@ -1002,10 +1103,16 @@ export class NodeTools implements ToolExecutor {
             }
 
             // Execute all updates
-            await Promise.all(updatePromises);
-
-            // Get updated node info for verification
-            const updatedNodeInfo = await this.getNodeInfo(uuid);
+            // set-property 的 result 类型是 boolean（见 message.d.ts），之前完全没检查，
+            // 失败也照样报 success:true。results 顺序与 updates 一一对应。
+            const results = await Promise.all(updatePromises);
+            const failedProperties = updates.filter((_, i) => results[i] === false);
+            if (failedProperties.length > 0) {
+                return {
+                    success: false,
+                    error: `Failed to set propert${failedProperties.length > 1 ? 'ies' : 'y'}: ${failedProperties.join(', ')}`
+                };
+            }
 
             return {
                 success: true,
@@ -1093,7 +1200,15 @@ export class NodeTools implements ToolExecutor {
                 return { success: false, error: 'No transform properties specified' };
             }
 
-            await Promise.all(updatePromises);
+            // set-property 的 result 是 boolean，失败时之前被忽略
+            const results = await Promise.all(updatePromises);
+            const failedProperties = updates.filter((_, i) => results[i] === false);
+            if (failedProperties.length > 0) {
+                return {
+                    success: false,
+                    error: `Failed to set propert${failedProperties.length > 1 ? 'ies' : 'y'}: ${failedProperties.join(', ')}`
+                };
+            }
 
             const response: any = {
                 success: true,
@@ -1121,10 +1236,12 @@ export class NodeTools implements ToolExecutor {
 
     private is2DNode(nodeInfo: any): boolean {
         const components = nodeInfo.components || [];
-        
+
         // Check for 2D components
-        const has2DComponents = components.some((comp: any) => 
+        // cc.UITransform 是 UI 节点的直接证据，补进来；没有它的裸节点不该被当成 2D
+        const has2DComponents = components.some((comp: any) =>
             comp.type && (
+                comp.type.includes('cc.UITransform') ||
                 comp.type.includes('cc.Sprite') ||
                 comp.type.includes('cc.Label') ||
                 comp.type.includes('cc.Button') ||
@@ -1134,12 +1251,12 @@ export class NodeTools implements ToolExecutor {
                 comp.type.includes('cc.Graphics')
             )
         );
-        
+
         if (has2DComponents) {
             return true;
         }
-        
-        // Check for 3D components  
+
+        // Check for 3D components
         const has3DComponents = components.some((comp: any) =>
             comp.type && (
                 comp.type.includes('cc.MeshRenderer') ||
@@ -1150,17 +1267,14 @@ export class NodeTools implements ToolExecutor {
                 comp.type.includes('cc.SpotLight')
             )
         );
-        
+
         if (has3DComponents) {
             return false;
         }
-        
-        // Default heuristic
-        const position = nodeInfo.position;
-        if (position && Math.abs(position.z) < 0.001) {
-            return true;
-        }
-        
+
+        // 没有任何组件（裸节点）不是 2D 的证据——z=0 的 3D 节点很常见。
+        // 之前这里默认把 z~0 的无组件节点判成 2D，导致新建的 3DNode 的
+        // rotation x/y 被静默丢弃。没有明确证据时默认 3D，保留用户传入的值。
         return false;
     }
 
@@ -1220,6 +1334,44 @@ export class NodeTools implements ToolExecutor {
         }
     }
 
+    // set-parent 只负责重新挂父节点，不处理同级顺序；siblingIndex 需要额外一次
+    // move-array-element 调用才会生效（已在真实编辑器中验证）。返回 null 表示重排成功
+    // （或无需重排），否则返回描述错误的 ToolResponse。
+    private async reorderChild(parentUuid: string, nodeUuid: string, siblingIndex: number): Promise<ToolResponse | null> {
+        try {
+            const parentInfo = await Editor.Message.request('scene', 'query-node', parentUuid);
+            const children: any[] = parentInfo?.children || [];
+            // children 条目可能是 dump 对象 {value:{uuid}}、带 .uuid 的对象或纯字符串
+            const childUuids = children.map((c: any) => c?.value?.uuid ?? c?.uuid ?? c);
+            const currentIndex = childUuids.indexOf(nodeUuid);
+
+            if (currentIndex === -1) {
+                return {
+                    success: false,
+                    error: `Node was moved but could not be reordered: node not found among parent's children`
+                };
+            }
+
+            const maxIndex = childUuids.length - 1;
+            const wantedIndex = Math.max(0, Math.min(siblingIndex, maxIndex));
+
+            if (wantedIndex !== currentIndex) {
+                await Editor.Message.request('scene', 'move-array-element', {
+                    uuid: parentUuid,
+                    path: 'children',
+                    target: currentIndex,
+                    offset: wantedIndex - currentIndex
+                });
+            }
+            return null;
+        } catch (reorderErr: any) {
+            return {
+                success: false,
+                error: `Node was moved but could not be reordered: ${reorderErr.message}`
+            };
+        }
+    }
+
     private async moveNode(nodeUuid: string, newParentUuid: string, siblingIndex: number = -1): Promise<ToolResponse> {
         try {
             await Editor.Message.request('scene', 'set-parent', {
@@ -1227,6 +1379,14 @@ export class NodeTools implements ToolExecutor {
                 uuids: [nodeUuid],
                 keepWorldTransform: false
             });
+
+            if (typeof siblingIndex === 'number' && siblingIndex >= 0) {
+                const reorderError = await this.reorderChild(newParentUuid, nodeUuid, siblingIndex);
+                if (reorderError) {
+                    return reorderError;
+                }
+            }
+
             return {
                 success: true,
                 message: '✅ Node moved'
@@ -1238,12 +1398,16 @@ export class NodeTools implements ToolExecutor {
 
     private async duplicateNode(uuid: string, includeChildren: boolean = true): Promise<ToolResponse> {
         try {
+            // duplicate-node 的 result 类型是 string[]（见 message.d.ts），不是带 .uuid 的对象，
+            // 之前读 result.uuid 永远是 undefined，调用方拿不到新节点 id
             const result = await Editor.Message.request('scene', 'duplicate-node', uuid);
+            const id = Array.isArray(result) ? result[0] : result;
             return {
                 success: true,
+                message: '✅ Node duplicated',
                 data: {
-                    newUuid: result.uuid,
-                    message: '✅ Node duplicated'
+                    newUuid: id,
+                    newUuids: Array.isArray(result) ? result : [id]
                 }
             };
         } catch (err: any) {
@@ -1458,6 +1622,7 @@ export class NodeTools implements ToolExecutor {
 
         try {
             const result: string | string[] = await Editor.Message.request('scene', 'copy-node', inputUuids);
+            this.lastClipboardUuids = trimmedUuids;
             return {
                 success: true,
                 message: `✅ ${Array.isArray(result) ? result.length : 1} node(s) copied to clipboard`,
@@ -1479,16 +1644,23 @@ export class NodeTools implements ToolExecutor {
     private async pasteNode(target: string, uuids: string | string[], keepWorldTransform: boolean = false): Promise<ToolResponse> {
         // Validate parameters
         if (!target || typeof target !== 'string' || target.trim().length === 0) {
+            // schema 属性名是 target，错误消息要点名它而不是笼统的 "parent"
             return {
                 success: false,
-                error: 'Target parent UUID is required and must be a non-empty string'
+                error: 'Missing required argument: target (target parent UUID)'
             };
+        }
+
+        // schema 把 uuids 文档化成 copy/cut 的参数，paste 时常被省略；
+        // 省略时回退到最近一次 copy/cut 记住的 uuids，而不是直接报错
+        if (!uuids && this.lastClipboardUuids) {
+            uuids = this.lastClipboardUuids;
         }
 
         if (!uuids) {
             return {
                 success: false,
-                error: 'Node UUID(s) to paste are required'
+                error: 'Missing required argument: uuids (no uuids provided and no prior copy/cut to fall back to)'
             };
         }
 
@@ -1512,7 +1684,10 @@ export class NodeTools implements ToolExecutor {
             const result: string | string[] = await Editor.Message.request('scene', 'paste-node', {
                 target: trimmedTarget,
                 uuids: inputUuids,
-                keepWorldTransform
+                keepWorldTransform,
+                // paste-node 默认把新节点粘贴成 target 的兄弟节点，不是子节点
+                // （已在真实编辑器中验证），必须显式要求 pasteAsChild
+                pasteAsChild: true
             });
             return {
                 success: true,
@@ -1560,6 +1735,7 @@ export class NodeTools implements ToolExecutor {
 
         try {
             const result = await Editor.Message.request('scene', 'cut-node', inputUuids);
+            this.lastClipboardUuids = trimmedUuids;
             return {
                 success: true,
                 message: `✅ ${Array.isArray(result) ? result.length : 1} node(s) cut to clipboard`,
@@ -1599,11 +1775,18 @@ export class NodeTools implements ToolExecutor {
         const trimmedPath = path.trim();
 
         try {
-            await Editor.Message.request('scene', 'reset-property', {
+            // reset-property 的 result 是 boolean（见 message.d.ts），之前完全没检查
+            const ok = await Editor.Message.request('scene', 'reset-property', {
                 uuid: trimmedUuid,
                 path: trimmedPath,
                 dump: { value: null }
             });
+            if (ok === false) {
+                return {
+                    success: false,
+                    error: `Failed to reset property '${trimmedPath}': editor returned false`
+                };
+            }
             return {
                 success: true,
                 message: `✅ Property '${trimmedPath}' reset to default value`,
@@ -1954,21 +2137,13 @@ export class NodeTools implements ToolExecutor {
             }
 
         } catch (err: any) {
-            // Fallback: try using scene script execution
-            try {
-                const sceneScriptOptions = {
-                    name: 'cocos-mcp-server',
-                    method: 'attachScript',
-                    args: [nodeUuid, scriptPath]
-                };
-                const sceneResult = await Editor.Message.request('scene', 'execute-scene-script', sceneScriptOptions);
-                return sceneResult;
-            } catch (sceneErr) {
-                return {
-                    success: false,
-                    error: `Failed to attach script '${scriptPath.split('/').pop()}': ${err.message}. Please ensure the script is properly compiled and exported as a Component class. You can also manually attach the script through the Properties panel in the editor.`
-                };
-            }
+            // B7: 'attachScript' scene-script method 不存在（未在 source/scene.ts 导出，
+            // 也未在 package.json contributions.scene.methods 注册），之前的 fallback
+            // 永远失败并吞掉真实错误；直接返回真实错误
+            return {
+                success: false,
+                error: `Failed to attach script '${scriptPath.split('/').pop()}': ${err.message}. Please ensure the script is properly compiled and exported as a Component class. You can also manually attach the script through the Properties panel in the editor.`
+            };
         }
     }
 

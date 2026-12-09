@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'fs-extra';
 import { join } from 'path';
-import { createApp, App, defineComponent, ref, computed, onMounted, watch, nextTick } from 'vue';
+import { createApp, App, defineComponent, ref, computed, onMounted, watch } from 'vue';
 
 const panelDataMap = new WeakMap<any, App>();
 
@@ -13,17 +13,6 @@ interface ToolConfig {
     enabled: boolean;
     description: string;
 }
-
-// 定义配置接口
-interface Configuration {
-    id: string;
-    name: string;
-    description: string;
-    tools: ToolConfig[];
-    createdAt: string;
-    updatedAt: string;
-}
-
 // 定义服务器设置接口
 interface ServerSettings {
     port: number;
@@ -258,10 +247,10 @@ module.exports = Editor.Panel.define({
                             const settingsData = {
                                 port: settings.value.port,
                                 autoStart: settings.value.autoStart,
-                                debugLog: settings.value.debugLog,
+                                enableDebugLog: settings.value.debugLog,
                                 maxConnections: settings.value.maxConnections
                             };
-                            
+
                             const result = await Editor.Message.request('cocos-mcp-server', 'update-settings', settingsData);
                             console.log('[Vue App] Save settings result:', result);
                             settingsChanged.value = false;

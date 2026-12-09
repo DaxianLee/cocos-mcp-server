@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { ToolConfig, ToolConfiguration, ToolManagerSettings, ToolDefinition } from '../types';
+import { ToolConfig, ToolConfiguration, ToolManagerSettings } from '../types';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -10,11 +10,34 @@ export class ToolManager {
     constructor() {
         this.settings = this.readToolManagerSettings();
         this.initializeAvailableTools();
-        
+
         // 如果没有配置，自动创建一个默认配置
         if (this.settings.configurations.length === 0) {
             console.log('[ToolManager] No configurations found, creating default configuration...');
             this.createConfiguration('默认配置', '自动创建的默认工具配置');
+        } else {
+            // A7: 已保存的配置可能是在工具集更新/重命名之前保存的，
+            // 新增或后来才注册的工具在旧配置里缺失，导致 tools/list 的过滤永远看不到它们
+            this.reconcileConfigurations();
+        }
+    }
+
+    // A7: 把 availableTools 中配置里缺失的工具补齐为 enabled:true，已存在的条目保持不变
+    private reconcileConfigurations(): void {
+        let changed = false;
+        for (const config of this.settings.configurations) {
+            const existingKeys = new Set(config.tools.map(t => `${t.category}_${t.name}`));
+            for (const available of this.availableTools) {
+                const key = `${available.category}_${available.name}`;
+                if (!existingKeys.has(key)) {
+                    config.tools.push({ ...available, enabled: true });
+                    existingKeys.add(key);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            this.saveSettings();
         }
     }
 
@@ -95,6 +118,7 @@ export class ToolManager {
             const { ReferenceImageTools } = require('./reference-image-tools');
             const { AssetAdvancedTools } = require('./asset-advanced-tools');
             const { ValidationTools } = require('./validation-tools');
+            const { BatchTools } = require('./batch-tools');
 
             // 初始化工具实例
             const tools = {
@@ -110,7 +134,8 @@ export class ToolManager {
                 sceneView: new SceneViewTools(),
                 referenceImage: new ReferenceImageTools(),
                 assetAdvanced: new AssetAdvancedTools(),
-                validation: new ValidationTools()
+                validation: new ValidationTools(),
+                batch: new BatchTools()
             };
 
             // 从每个工具类获取工具列表

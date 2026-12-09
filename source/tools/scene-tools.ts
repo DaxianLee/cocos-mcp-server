@@ -482,9 +482,12 @@ export class SceneTools implements ToolExecutor {
             children: []
         };
 
-        if (includeComponents && node.__comps__) {
-            nodeInfo.components = node.__comps__.map((comp: any) => ({
-                type: comp.__type__ || 'Unknown',
+        // D1: query-node-tree 实际返回的字段是 components，不是 __comps__（query-node 才是 __comps__）；
+        // 两者都做兼容读取，并对类型字段做多重兜底
+        const comps = node.components ?? node.__comps__;
+        if (includeComponents && comps) {
+            nodeInfo.components = comps.map((comp: any) => ({
+                type: comp.type ?? comp.__type__ ?? comp.cid ?? comp.value?.__type__ ?? 'Unknown',
                 enabled: comp.enabled !== undefined ? comp.enabled : true
             }));
         }
@@ -499,16 +502,48 @@ export class SceneTools implements ToolExecutor {
     }
 
     private async saveSceneAs(path: string): Promise<ToolResponse> {
+        // D3: 原实现调用 save-as-scene（会弹本机对话框、忽略 path 参数）却直接报成功。
+        // 改为：定位当前场景资源的 url，用 asset-db copy-asset 复制出新资源，绝不触发保存，
+        // 避免覆盖编辑器里尚未保存的脏场景。
+        if (!path) {
+            return { success: false, error: 'path is required for save_as action' };
+        }
         try {
-            // save-as-scene API 不接受路径参数，会弹出对话框让用户选择
-            await (Editor.Message.request as any)('scene', 'save-as-scene');
-            return {
+            const tree: any = await Editor.Message.request('scene', 'query-node-tree');
+            const sceneUuid = tree && tree.uuid;
+            if (!sceneUuid) {
+                return { success: false, error: 'No active scene to save as' };
+            }
+
+            const sceneAssetInfo: any = await Editor.Message.request('asset-db', 'query-asset-info', sceneUuid);
+            if (!sceneAssetInfo || !sceneAssetInfo.url) {
+                return { success: false, error: 'Current scene has never been saved as an asset, cannot save_as' };
+            }
+
+            const isDirty: boolean = await Editor.Message.request('scene', 'query-dirty');
+
+            const copyResult: any = await Editor.Message.request('asset-db', 'copy-asset', sceneAssetInfo.url, path);
+            if (!copyResult) {
+                return { success: false, error: `Failed to copy scene to ${path}` };
+            }
+
+            const verifyInfo: any = await Editor.Message.request('asset-db', 'query-asset-info', path);
+            if (!verifyInfo) {
+                return { success: false, error: `Scene copy reported success but ${path} does not exist` };
+            }
+
+            const result: ToolResponse = {
                 success: true,
                 data: {
                     path: path,
-                    message: `Scene save-as dialog opened`
+                    uuid: verifyInfo.uuid,
+                    message: `Scene copied to ${path}`
                 }
             };
+            if (isDirty) {
+                result.warning = 'Current scene has unsaved changes that are not included in this copy';
+            }
+            return result;
         } catch (err: any) {
             return { success: false, error: err.message };
         }
@@ -659,12 +694,12 @@ export class SceneTools implements ToolExecutor {
 
     private async querySceneClasses(extendsClass: string | undefined): Promise<ToolResponse> {
         try {
-            const result: any = await Editor.Message.request('scene', 'query-classes', {});
-            // Filter by extends class if provided
-            let classes = result;
-            if (extendsClass) {
-                classes = result.filter((cls: any) => cls.extends === extendsClass);
-            }
+            // D2: query-classes 的结果项只有 {name}，没有 extends 字段，后置过滤永远为空；
+            // 改为把 extends 原生传给编辑器 API 过滤，未指定时用根类 cc.Object 让其返回已注册类
+            const result: any = await Editor.Message.request('scene', 'query-classes', {
+                extends: extendsClass || 'cc.Object'
+            });
+            const classes = result;
             return {
                 success: true,
                 data: { classes, total: classes.length },

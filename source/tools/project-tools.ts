@@ -1,4 +1,6 @@
 import { ToolDefinition, ToolResponse, ToolExecutor, ProjectInfo } from '../types';
+import * as fs from 'fs';
+import * as path from 'path';
 
 export class ProjectTools implements ToolExecutor {
     getTools(): ToolDefinition[] {
@@ -152,13 +154,31 @@ export class ProjectTools implements ToolExecutor {
     }
 
     private async getProjectInfo(): Promise<ToolResponse> {
-        const info: ProjectInfo = {
+        // Editor.Project only exposes {path, uuid, name, tmpDir} - there is no '.version' field.
+        // Read the real project version from the project's own package.json instead of
+        // inventing a fake '1.0.0' fallback.
+        let projectVersion: string | undefined;
+        try {
+            const pkgPath = path.join(Editor.Project.path, 'package.json');
+            if (fs.existsSync(pkgPath)) {
+                const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+                if (typeof pkg.version === 'string') {
+                    projectVersion = pkg.version;
+                }
+            }
+        } catch {
+            // ignore - omit version field below if it can't be determined
+        }
+
+        const info: Partial<ProjectInfo> = {
             name: Editor.Project.name,
             path: Editor.Project.path,
             uuid: Editor.Project.uuid,
-            version: (Editor.Project as any).version || '1.0.0',
             cocosVersion: (Editor as any).versions?.cocos || 'Unknown'
         };
+        if (projectVersion !== undefined) {
+            info.version = projectVersion;
+        }
 
         // Note: 'query-info' API doesn't exist, using 'query-config' instead
         try {
@@ -182,17 +202,28 @@ export class ProjectTools implements ToolExecutor {
     }
 
     private async getProjectSettings(category: string = 'general'): Promise<ToolResponse> {
-        const configMap: Record<string, string> = {
-            general: 'project',
-            physics: 'physics',
-            render: 'render',
-            assets: 'asset-db'
+        // 'physics' and 'render' are not real profile names - those settings live nested
+        // inside the 'project' profile (e.g. under 'physics' and 'general.renderPipeline'),
+        // so the second query-config argument must be a path within that profile, not a
+        // separate profile name.
+        const queryArgsMap: Record<string, [string, string?]> = {
+            general: ['project'],
+            physics: ['project', 'physics'],
+            render: ['project', 'general.renderPipeline'],
+            assets: ['asset-db']
         };
 
-        const configName = configMap[category] || 'project';
+        const queryArgs = queryArgsMap[category] || ['project'];
 
         try {
-            const settings: any = await Editor.Message.request('project', 'query-config', configName);
+            const settings: any = queryArgs.length > 1
+                ? await Editor.Message.request('project', 'query-config', queryArgs[0], queryArgs[1])
+                : await Editor.Message.request('project', 'query-config', queryArgs[0]);
+
+            if (settings === null || settings === undefined) {
+                return { success: false, error: `${category} settings not found (query-config returned no data)` };
+            }
+
             return {
                 success: true,
                 message: `✅ ${category} settings retrieved successfully`,

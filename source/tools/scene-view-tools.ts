@@ -73,9 +73,7 @@ export class SceneViewTools implements ToolExecutor {
                         },
                         size: {
                             type: 'number',
-                            description: 'Icon size scale (REQUIRED for set_size action). Range: 10-100. Smaller values = less visual noise, larger values = easier selection. Recommended: 20-30 for dense scenes, 40-60 for sparse scenes. Adjust based on scene complexity.',
-                            minimum: 10,
-                            maximum: 100
+                            description: 'Icon size (REQUIRED for set_size action), passed straight to the editor with no clamping. Editor default is 2. Call query_size first to see the current value and adjust relative to it.'
                         }
                     },
                     required: ['action']
@@ -562,17 +560,37 @@ export class SceneViewTools implements ToolExecutor {
     private async resetSceneView(): Promise<ToolResponse> {
         try {
             // Reset scene view to default settings
-            const resetActions = [
-                this.changeGizmoTool('position'),
-                this.changeGizmoPivot('pivot'),
-                this.changeGizmoCoordinate('local'),
-                this.changeViewMode2D3D(false), // 3D mode
-                this.setGridVisible(true),
-                this.setIconGizmo3D(true),
-                this.setIconGizmoSize(60)
+            // WHY: 每个 helper 内部都 catch 并 resolve({success:false})，不会 reject，
+            // 所以 Promise.all 永远 fulfill；必须逐项检查 success 才能发现失败的步骤
+            const steps: Array<{ label: string; promise: Promise<ToolResponse> }> = [
+                { label: 'gizmoTool', promise: this.changeGizmoTool('position') },
+                { label: 'gizmoPivot', promise: this.changeGizmoPivot('pivot') },
+                { label: 'coordinate', promise: this.changeGizmoCoordinate('local') },
+                { label: 'viewMode', promise: this.changeViewMode2D3D(false) }, // 3D mode
+                { label: 'gridVisible', promise: this.setGridVisible(true) },
+                { label: 'iconGizmo3D', promise: this.setIconGizmo3D(true) },
+                { label: 'iconGizmoSize', promise: this.setIconGizmoSize(60) }
             ];
 
-            await Promise.all(resetActions);
+            const results = await Promise.all(steps.map(s => s.promise));
+
+            const succeeded: string[] = [];
+            const failed: { label: string; error?: string }[] = [];
+            steps.forEach((s, i) => {
+                if (results[i].success) {
+                    succeeded.push(s.label);
+                } else {
+                    failed.push({ label: s.label, error: results[i].error });
+                }
+            });
+
+            if (failed.length > 0) {
+                return {
+                    success: false,
+                    error: `Failed to reset scene view steps: ${failed.map(f => `${f.label} (${f.error})`).join(', ')}`,
+                    data: { succeeded, failed }
+                };
+            }
 
             return {
                 success: true,

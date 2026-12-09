@@ -289,12 +289,25 @@ export class AssetAdvancedTools implements ToolExecutor {
         
         switch (action) {
             case 'import':
+                // C2: 防止 assets 缺失/非数组时在 batchImportAssets 内部崩溃
+                if (!Array.isArray(args.assets) || args.assets.length === 0) {
+                    return { success: false, error: "'import' requires non-empty 'assets' array" };
+                }
                 return await this.batchImportAssets(args.assets, args.overwrite);
             case 'delete':
+                if (!Array.isArray(args.urls) || args.urls.length === 0) {
+                    return { success: false, error: "'delete' requires non-empty 'urls' array" };
+                }
                 return await this.batchDeleteAssets(args.urls);
             case 'save_meta':
+                if (!args.urlOrUUID || !args.content) {
+                    return { success: false, error: "'save_meta' requires 'urlOrUUID' and 'content'" };
+                }
                 return await this.saveAssetMeta(args.urlOrUUID, args.content);
             case 'generate_url':
+                if (!args.url) {
+                    return { success: false, error: "'generate_url' requires 'url'" };
+                }
                 return await this.generateAvailableUrl(args.url);
             default:
                 return { success: false, error: `Unknown asset manage action: ${action}` };
@@ -308,10 +321,17 @@ export class AssetAdvancedTools implements ToolExecutor {
             // case 'validate_refs': // COMMENTED OUT - Requires complex project analysis
             //     return await this.validateAssetReferences(args.folder);
             case 'dependencies':
+                if (!args.url) {
+                    return { success: false, error: "'dependencies' requires 'url'" };
+                }
                 return await this.getAssetDependencies(args.url, args.deep);
             // case 'unused': // COMMENTED OUT - Requires complex project analysis
             //     return await this.getUnusedAssets(args.folder, args.includeSubfolders);
             case 'manifest':
+                // C8: 只支持 json，csv/xml 会被静默忽略，必须明确报错而不是假装支持
+                if (args.format && args.format !== 'json') {
+                    return { success: false, error: `Unsupported format '${args.format}': only 'json' is currently supported` };
+                }
                 return await this.exportAssetManifest(args.folder, args.format, args.includeMetadata);
             default:
                 return { success: false, error: `Unknown asset analyze action: ${action}` };
@@ -351,19 +371,46 @@ export class AssetAdvancedTools implements ToolExecutor {
         const { action } = args;
         
         switch (action) {
-            case 'get_info':
-                return await this.getAssetInfo(args.assetPath);
+            case 'get_info': {
+                // C2: AI 客户端经常传 url 而不是 assetPath，两者都接受
+                const assetPath = args.assetPath ?? args.url;
+                if (!assetPath) {
+                    return { success: false, error: "'get_info' requires 'assetPath'" };
+                }
+                return await this.getAssetInfo(assetPath);
+            }
             case 'get_assets':
                 return await this.getAssets(args.type, args.folder);
             case 'find_by_name':
+                if (!args.name) {
+                    return { success: false, error: "'find_by_name' requires 'name'" };
+                }
                 return await this.findAssetByName(args);
-            case 'get_details':
-                return await this.getAssetDetails(args.assetPath, args.includeSubAssets);
-            case 'query_path':
-                return await this.queryAssetPath(args.url);
-            case 'query_uuid':
-                return await this.queryAssetUuid(args.url);
+            case 'get_details': {
+                const assetPath = args.assetPath ?? args.url;
+                if (!assetPath) {
+                    return { success: false, error: "'get_details' requires 'assetPath'" };
+                }
+                return await this.getAssetDetails(assetPath, args.includeSubAssets);
+            }
+            case 'query_path': {
+                const url = args.url ?? args.assetPath;
+                if (!url) {
+                    return { success: false, error: "'query_path' requires 'url'" };
+                }
+                return await this.queryAssetPath(url);
+            }
+            case 'query_uuid': {
+                const url = args.url ?? args.assetPath;
+                if (!url) {
+                    return { success: false, error: "'query_uuid' requires 'url'" };
+                }
+                return await this.queryAssetUuid(url);
+            }
             case 'query_url':
+                if (!args.uuid) {
+                    return { success: false, error: "'query_url' requires 'uuid'" };
+                }
                 return await this.queryAssetUrl(args.uuid);
             default:
                 return { success: false, error: `Unknown asset query action: ${action}` };
@@ -375,18 +422,39 @@ export class AssetAdvancedTools implements ToolExecutor {
         
         switch (action) {
             case 'create':
+                if (!args.url) {
+                    return { success: false, error: "'create' requires 'url'" };
+                }
                 return await this.createAsset(args.url, args.content, args.overwrite);
             case 'copy':
+                if (!args.source || !args.target) {
+                    return { success: false, error: "'copy' requires 'source' and 'target'" };
+                }
                 return await this.copyAsset(args.source, args.target, args.overwrite);
             case 'move':
+                if (!args.source || !args.target) {
+                    return { success: false, error: "'move' requires 'source' and 'target'" };
+                }
                 return await this.moveAsset(args.source, args.target, args.overwrite);
             case 'delete':
+                if (!args.url) {
+                    return { success: false, error: "'delete' requires 'url'" };
+                }
                 return await this.deleteAsset(args.url);
             case 'save':
+                if (!args.url) {
+                    return { success: false, error: "'save' requires 'url'" };
+                }
                 return await this.saveAsset(args.url, args.content);
             case 'reimport':
+                if (!args.url) {
+                    return { success: false, error: "'reimport' requires 'url'" };
+                }
                 return await this.reimportAsset(args.url);
             case 'import':
+                if (!args.sourcePath || !args.targetFolder) {
+                    return { success: false, error: "'import' requires 'sourcePath' and 'targetFolder'" };
+                }
                 return await this.importAsset(args.sourcePath, args.targetFolder);
             default:
                 return { success: false, error: `Unknown asset operation action: ${action}` };
@@ -443,8 +511,12 @@ export class AssetAdvancedTools implements ToolExecutor {
     }
 
     private async openAssetExternal(url: string): Promise<ToolResponse> {
+        if (!url) {
+            return { success: false, error: "'open_external' requires 'url'" };
+        }
         try {
-            const result = await Editor.Message.request('asset-db', 'open-asset-external', url);
+            // C7: 'open-asset-external' 消息不存在，正确的消息名是 'open-asset'
+            const result = await Editor.Message.request('asset-db', 'open-asset', url);
             return {
                 success: true,
                 message: `✅ Asset opened externally`,
@@ -464,12 +536,36 @@ export class AssetAdvancedTools implements ToolExecutor {
         let errorCount = 0;
 
         for (const asset of assets) {
-            try {
-                const result = await (Editor.Message.request as any)('asset-db', 'create-asset', asset.targetUrl, {
-                    source: asset.sourcePath,
-                    rename: !(overwrite || false)
+            // C1: 原来用 'create-asset' 并把 {source, rename} 对象塞进 content 参数，导致请求挂死；
+            // 改用 importAsset 走的同一条 'import-asset' 消息（已验证可用）
+            if (!fs.existsSync(asset.sourcePath)) {
+                results.push({
+                    sourcePath: asset.sourcePath,
+                    targetUrl: asset.targetUrl,
+                    success: false,
+                    error: 'Source file not found'
                 });
-                
+                errorCount++;
+                continue;
+            }
+
+            try {
+                const result: AssetInfo | null = await Editor.Message.request(
+                    'asset-db', 'import-asset', asset.sourcePath, asset.targetUrl,
+                    { overwrite: overwrite || false, rename: !(overwrite || false) }
+                );
+
+                if (!result) {
+                    results.push({
+                        sourcePath: asset.sourcePath,
+                        targetUrl: asset.targetUrl,
+                        success: false,
+                        error: 'Import returned no result (target may already exist)'
+                    });
+                    errorCount++;
+                    continue;
+                }
+
                 results.push({
                     sourcePath: asset.sourcePath,
                     targetUrl: asset.targetUrl,
@@ -548,7 +644,15 @@ export class AssetAdvancedTools implements ToolExecutor {
 
     private async getAssetDependencies(url: string, deep: boolean = true): Promise<ToolResponse> {
         try {
-            const dependencies = await (Editor.Message.request as any)('asset-db', 'query-asset-dependencies', url, deep);
+            // C4: 先确认资源存在，否则 'query-asset-dependencies' 对缺失资源也返回空数组而不报错
+            const assetInfo = await Editor.Message.request('asset-db', 'query-asset-info', url);
+            if (!assetInfo) {
+                return { success: false, error: `Asset not found: ${url}` };
+            }
+
+            // C4: 第二个参数是 QueryAssetType ('asset'|'script'|'all')，不是 deep 这个布尔值；
+            // deep 这里没有对应的 API 概念，固定查询 'all' 类型的依赖
+            const dependencies = await (Editor.Message.request as any)('asset-db', 'query-asset-dependencies', url, 'all');
             return {
                 success: true,
                 message: `✅ Asset dependencies retrieved`,
@@ -737,6 +841,8 @@ export class AssetAdvancedTools implements ToolExecutor {
             }
 
             // 如果指定了类型，添加扩展名过滤
+            // C6: spriteFrame 是子资源（没有自己的扩展名），走 ccType 过滤而不是扩展名 glob
+            let ccType: string | undefined;
             if (type !== 'all') {
                 const typeExtensions: Record<string, string> = {
                     'scene': '.scene',
@@ -751,8 +857,17 @@ export class AssetAdvancedTools implements ToolExecutor {
                     'chunk': '.chunk'
                 };
 
-                const extension = typeExtensions[type];
-                if (extension) {
+                if (type === 'spriteFrame') {
+                    ccType = 'cc.SpriteFrame';
+                } else {
+                    const extension = typeExtensions[type];
+                    if (!extension) {
+                        // C6: 未知类型以前会被静默忽略，退化为返回所有资源；现在明确报错
+                        return {
+                            success: false,
+                            error: `Unknown asset type '${type}'. Valid types: all, ${Object.keys(typeExtensions).join(', ')}, spriteFrame`
+                        };
+                    }
                     patterns = patterns.map(pattern => pattern.replace('/**/*', `/**/*${extension}`));
                 }
             }
@@ -762,7 +877,7 @@ export class AssetAdvancedTools implements ToolExecutor {
             // 并行查询所有模式
             const allResults = await Promise.all(
                 patterns.map(pattern =>
-                    Editor.Message.request('asset-db', 'query-assets', { pattern: pattern })
+                    Editor.Message.request('asset-db', 'query-assets', ccType ? { pattern: pattern, ccType: ccType } : { pattern: pattern })
                         .catch((err: any) => {
                             console.log(`[DEBUG] Pattern ${pattern} failed:`, err);
                             return [];
@@ -819,6 +934,10 @@ export class AssetAdvancedTools implements ToolExecutor {
 
         try {
             const result: any = await Editor.Message.request('asset-db', 'create-asset', url, content, options);
+            // C5: null 表示 asset-db 什么都没做（例如目标已存在且 overwrite=false）
+            if (!result) {
+                return { success: false, error: `Failed to create asset (target may already exist): ${url}` };
+            }
             const assetType = content === null ? 'Folder' : 'File';
             return {
                 success: true,
@@ -842,6 +961,10 @@ export class AssetAdvancedTools implements ToolExecutor {
 
         try {
             const result: any = await Editor.Message.request('asset-db', 'copy-asset', source, target, options);
+            // C5: null 表示复制未发生
+            if (!result) {
+                return { success: false, error: `Failed to copy asset (source missing or target exists): ${source} -> ${target}` };
+            }
             return {
                 success: true,
                 message: `✅ Asset copied successfully`,
@@ -864,6 +987,23 @@ export class AssetAdvancedTools implements ToolExecutor {
 
         try {
             const result: any = await Editor.Message.request('asset-db', 'move-asset', source, target, options);
+            // move-asset 在部分编辑器版本即使成功也返回 null，不能仅凭返回值判断失败，
+            // 需要再查询目标资源是否真的存在来确认
+            if (!result) {
+                const targetInfo = await Editor.Message.request('asset-db', 'query-asset-info', target);
+                if (!targetInfo) {
+                    return { success: false, error: `Failed to move asset (source missing or target exists): ${source} -> ${target}` };
+                }
+                return {
+                    success: true,
+                    message: `✅ Asset moved successfully`,
+                    data: {
+                        uuid: targetInfo?.uuid,
+                        source: source,
+                        target: targetInfo?.url || target
+                    }
+                };
+            }
             return {
                 success: true,
                 message: `✅ Asset moved successfully`,
@@ -894,6 +1034,10 @@ export class AssetAdvancedTools implements ToolExecutor {
     private async saveAsset(url: string, content: string): Promise<ToolResponse> {
         try {
             const result: any = await Editor.Message.request('asset-db', 'save-asset', url, content);
+            // C5: null 表示保存未发生（例如目标资源不存在）
+            if (!result) {
+                return { success: false, error: `Failed to save asset (asset may not exist): ${url}` };
+            }
             return {
                 success: true,
                 message: `✅ Asset saved successfully`,
@@ -909,7 +1053,16 @@ export class AssetAdvancedTools implements ToolExecutor {
 
     private async reimportAsset(url: string): Promise<ToolResponse> {
         try {
-            await Editor.Message.request('asset-db', 'reimport-asset', url);
+            // C3: reimport-asset 本身对不存在的资源也会"成功"，所以先确认资源存在
+            const assetInfo = await Editor.Message.request('asset-db', 'query-asset-info', url);
+            if (!assetInfo) {
+                return { success: false, error: `Asset not found: ${url}` };
+            }
+
+            const ok = await Editor.Message.request('asset-db', 'reimport-asset', url);
+            if (!ok) {
+                return { success: false, error: `Failed to reimport asset: ${url}` };
+            }
             return {
                 success: true,
                 message: `✅ Asset reimported successfully`,
