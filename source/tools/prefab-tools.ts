@@ -1960,12 +1960,9 @@ export class PrefabTools implements ToolExecutor {
             console.log(`开始解除预制体链接: ${nodeUuid}`);
 
             // 使用 Editor.Message.request 调用场景 API 的 unlink-prefab 方法
-            console.log('尝试解除预制体链接，参数: [nodeUuid, true]');
+            console.log('尝试解除预制体链接，参数: (nodeUuid, false)');
             try {
-                const result: any = await Editor.Message.request('scene', 'unlink-prefab', [
-                    nodeUuid,
-                    true
-                ]);
+                const result: any = await (Editor.Message.request as any)('scene', 'unlink-prefab', nodeUuid, false);
                 console.log('解除预制体链接API调用完成，返回值:', result);
 
                 // 等待一小段时间让编辑器处理变化
