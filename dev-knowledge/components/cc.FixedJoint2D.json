@@ -1,0 +1,48 @@
+{
+  "description": "FixedJoint2D component (extends Joint2D)",
+  "inherits": "Joint2D",
+  "properties": {
+    "frequency": {
+      "type": "Float",
+      "description": "The frequency.",
+      "default": 0.7
+    },
+    "dampingRatio": {
+      "type": "Float",
+      "description": "The damping ratio.",
+      "default": 0.5
+    },
+    "anchor": {
+      "type": "cc.Vec2",
+      "description": "The position of Joint2D in the attached rigid body's local space.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "connectedAnchor": {
+      "type": "cc.Vec2",
+      "description": "The position of Joint2D in the connected rigid body's local space.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "collideConnected": {
+      "type": "Boolean",
+      "description": "whether collision is turned on between two rigid bodies connected by a joint.",
+      "default": false
+    },
+    "connectedBody": {
+      "type": "cc.RigidBody2D",
+      "description": "The jointed rigid body, null means link to a static rigid body at the world origin.",
+      "default": null
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "apply"
+  ]
+}

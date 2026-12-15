@@ -1,0 +1,14 @@
+{
+  "description": "UIOpacity component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "opacity": {
+      "type": "Float",
+      "description": "The transparency value of the impact.",
+      "default": 255
+    }
+  },
+  "usage": {
+    "notes": []
+  }
+}

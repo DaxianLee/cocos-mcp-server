@@ -1,0 +1,71 @@
+{
+  "description": "RelativeJoint2D component (extends Joint2D)",
+  "inherits": "Joint2D",
+  "properties": {
+    "maxForce": {
+      "type": "Float",
+      "description": "The maximum force can be applied to rigidbody.",
+      "default": 5
+    },
+    "maxTorque": {
+      "type": "Float",
+      "description": "The maximum torque can be applied to rigidbody.",
+      "default": 0.7
+    },
+    "correctionFactor": {
+      "type": "Float",
+      "description": "The position correction factor in the range [0,1].",
+      "default": 0.3
+    },
+    "linearOffset": {
+      "type": "cc.Vec2",
+      "description": "The linear offset from connected rigidbody to rigidbody.",
+      "default": {
+        "x": -640,
+        "y": -360
+      }
+    },
+    "angularOffset": {
+      "type": "Float",
+      "description": "The angular offset from connected rigidbody to rigidbody.",
+      "default": 0
+    },
+    "autoCalcOffset": {
+      "type": "Boolean",
+      "description": "Auto calculate the angularOffset and linearOffset between the connected two rigid bodies.",
+      "default": true
+    },
+    "anchor": {
+      "type": "cc.Vec2",
+      "description": "The position of Joint2D in the attached rigid body's local space.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "connectedAnchor": {
+      "type": "cc.Vec2",
+      "description": "The position of Joint2D in the connected rigid body's local space.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "collideConnected": {
+      "type": "Boolean",
+      "description": "whether collision is turned on between two rigid bodies connected by a joint.",
+      "default": false
+    },
+    "connectedBody": {
+      "type": "cc.RigidBody2D",
+      "description": "The jointed rigid body, null means link to a static rigid body at the world origin.",
+      "default": null
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "apply"
+  ]
+}

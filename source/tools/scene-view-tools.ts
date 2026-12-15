@@ -244,357 +244,382 @@ export class SceneViewTools implements ToolExecutor {
 
     // Private implementation methods
     private async changeGizmoTool(name: string): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'change-gizmo-tool', name);
-            return {
-                success: true,
-                message: `Gizmo tool changed to '${name}'`,
-                data: { toolName: name }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'change-gizmo-tool', name).then(() => {
+                resolve({
+                    success: true,
+                    message: `Gizmo tool changed to '${name}'`,
+                    data: { toolName: name }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryGizmoToolName(): Promise<ToolResponse> {
-        try {
-            const toolName: string = await Editor.Message.request('scene', 'query-gizmo-tool-name');
-            return {
-                success: true,
-                data: {
-                    currentTool: toolName,
-                    message: `Current Gizmo tool: ${toolName}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-gizmo-tool-name').then((toolName: string) => {
+                resolve({
+                    success: true,
+                    data: {
+                        currentTool: toolName,
+                        message: `Current Gizmo tool: ${toolName}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async changeGizmoPivot(name: string): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'change-gizmo-pivot', name);
-            return {
-                success: true,
-                message: `Gizmo pivot changed to '${name}'`,
-                data: { pivotName: name }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'change-gizmo-pivot', name).then(() => {
+                resolve({
+                    success: true,
+                    message: `Gizmo pivot changed to '${name}'`,
+                    data: { pivotName: name }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryGizmoPivot(): Promise<ToolResponse> {
-        try {
-            const pivotName: string = await Editor.Message.request('scene', 'query-gizmo-pivot');
-            return {
-                success: true,
-                data: {
-                    currentPivot: pivotName,
-                    message: `Current Gizmo pivot: ${pivotName}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-gizmo-pivot').then((pivotName: string) => {
+                resolve({
+                    success: true,
+                    data: {
+                        currentPivot: pivotName,
+                        message: `Current Gizmo pivot: ${pivotName}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryGizmoViewMode(): Promise<ToolResponse> {
-        try {
-            const viewMode: string = await Editor.Message.request('scene', 'query-gizmo-view-mode');
-            return {
-                success: true,
-                data: {
-                    viewMode: viewMode,
-                    message: `Current view mode: ${viewMode}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-gizmo-view-mode').then((viewMode: string) => {
+                resolve({
+                    success: true,
+                    data: {
+                        viewMode: viewMode,
+                        message: `Current view mode: ${viewMode}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async changeGizmoCoordinate(type: string): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'change-gizmo-coordinate', type);
-            return {
-                success: true,
-                message: `Coordinate system changed to '${type}'`,
-                data: { coordinateType: type }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'change-gizmo-coordinate', type).then(() => {
+                resolve({
+                    success: true,
+                    message: `Coordinate system changed to '${type}'`,
+                    data: { coordinateType: type }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryGizmoCoordinate(): Promise<ToolResponse> {
-        try {
-            const coordinate: string = await Editor.Message.request('scene', 'query-gizmo-coordinate');
-            return {
-                success: true,
-                data: {
-                    coordinate: coordinate,
-                    message: `Current coordinate system: ${coordinate}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-gizmo-coordinate').then((coordinate: string) => {
+                resolve({
+                    success: true,
+                    data: {
+                        coordinate: coordinate,
+                        message: `Current coordinate system: ${coordinate}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async changeViewMode2D3D(is2D: boolean): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'change-is2D', is2D);
-            return {
-                success: true,
-                message: `View mode changed to ${is2D ? '2D' : '3D'}`,
-                data: { is2D: is2D, viewMode: is2D ? '2D' : '3D' }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'change-is2D', is2D).then(() => {
+                resolve({
+                    success: true,
+                    message: `View mode changed to ${is2D ? '2D' : '3D'}`,
+                    data: { is2D: is2D, viewMode: is2D ? '2D' : '3D' }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryViewMode2D3D(): Promise<ToolResponse> {
-        try {
-            const is2D: boolean = await Editor.Message.request('scene', 'query-is2D');
-            return {
-                success: true,
-                data: {
-                    is2D: is2D,
-                    viewMode: is2D ? '2D' : '3D',
-                    message: `Current view mode: ${is2D ? '2D' : '3D'}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-is2D').then((is2D: boolean) => {
+                resolve({
+                    success: true,
+                    data: {
+                        is2D: is2D,
+                        viewMode: is2D ? '2D' : '3D',
+                        message: `Current view mode: ${is2D ? '2D' : '3D'}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async setGridVisible(visible: boolean): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'set-grid-visible', visible);
-            return {
-                success: true,
-                message: `Grid ${visible ? 'shown' : 'hidden'}`,
-                data: { gridVisible: visible }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'set-grid-visible', visible).then(() => {
+                resolve({
+                    success: true,
+                    message: `Grid ${visible ? 'shown' : 'hidden'}`,
+                    data: { gridVisible: visible }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryGridVisible(): Promise<ToolResponse> {
-        try {
-            const visible: boolean = await Editor.Message.request('scene', 'query-is-grid-visible');
-            return {
-                success: true,
-                data: {
-                    visible: visible,
-                    message: `Grid is ${visible ? 'visible' : 'hidden'}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-is-grid-visible').then((visible: boolean) => {
+                resolve({
+                    success: true,
+                    data: {
+                        visible: visible,
+                        message: `Grid is ${visible ? 'visible' : 'hidden'}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async setIconGizmo3D(is3D: boolean): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'set-icon-gizmo-3d', is3D);
-            return {
-                success: true,
-                message: `IconGizmo set to ${is3D ? '3D' : '2D'} mode`,
-                data: { is3D: is3D, mode: is3D ? '3D' : '2D' }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'set-icon-gizmo-3d', is3D).then(() => {
+                resolve({
+                    success: true,
+                    message: `IconGizmo set to ${is3D ? '3D' : '2D'} mode`,
+                    data: { is3D: is3D, mode: is3D ? '3D' : '2D' }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryIconGizmo3D(): Promise<ToolResponse> {
-        try {
-            const is3D: boolean = await Editor.Message.request('scene', 'query-is-icon-gizmo-3d');
-            return {
-                success: true,
-                data: {
-                    is3D: is3D,
-                    mode: is3D ? '3D' : '2D',
-                    message: `IconGizmo is in ${is3D ? '3D' : '2D'} mode`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-is-icon-gizmo-3d').then((is3D: boolean) => {
+                resolve({
+                    success: true,
+                    data: {
+                        is3D: is3D,
+                        mode: is3D ? '3D' : '2D',
+                        message: `IconGizmo is in ${is3D ? '3D' : '2D'} mode`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async setIconGizmoSize(size: number): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'set-icon-gizmo-size', size);
-            return {
-                success: true,
-                message: `IconGizmo size set to ${size}`,
-                data: { size: size }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'set-icon-gizmo-size', size).then(() => {
+                resolve({
+                    success: true,
+                    message: `IconGizmo size set to ${size}`,
+                    data: { size: size }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryIconGizmoSize(): Promise<ToolResponse> {
-        try {
-            const size: number = await Editor.Message.request('scene', 'query-icon-gizmo-size');
-            return {
-                success: true,
-                data: {
-                    size: size,
-                    message: `IconGizmo size: ${size}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-icon-gizmo-size').then((size: number) => {
+                resolve({
+                    success: true,
+                    data: {
+                        size: size,
+                        message: `IconGizmo size: ${size}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async focusCameraOnNodes(nodeUuids: string[]): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'focus-camera', nodeUuids);
-            const message = nodeUuids.length === 0 ?
-                'Camera focused on all nodes' :
-                `Camera focused on ${nodeUuids.length} node(s)`;
-            return {
-                success: true,
-                message: message,
-                data: { focusedNodes: nodeUuids }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'focus-camera', nodeUuids).then(() => {
+                const message = nodeUuids.length === 0 ?
+                    'Camera focused on all nodes' :
+                    `Camera focused on ${nodeUuids.length} node(s)`;
+                resolve({
+                    success: true,
+                    message: message,
+                    data: {
+                        focusedNodes: nodeUuids.length === 0 ? 'all' : nodeUuids,
+                        nodeCount: nodeUuids.length === 0 ? 'all' : nodeUuids.length
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async alignCameraWithView(): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'align-with-view');
-            return {
-                success: true,
-                message: 'Scene camera aligned with current view'
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'align-with-view').then(() => {
+                resolve({
+                    success: true,
+                    message: 'Scene camera aligned with current view'
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async alignViewWithNode(): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'align-view-with-node');
-            return {
-                success: true,
-                message: 'View aligned with selected node successfully'
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'align-view-with-node').then(() => {
+                resolve({
+                    success: true,
+                    message: 'View aligned with selected node successfully'
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async getSceneViewStatus(): Promise<ToolResponse> {
-        try {
-            // Gather all view status information
-            const [
-                gizmoTool,
-                gizmoPivot,
-                gizmoCoordinate,
-                viewMode2D3D,
-                gridVisible,
-                iconGizmo3D,
-                iconGizmoSize
-            ] = await Promise.allSettled([
-                this.queryGizmoToolName(),
-                this.queryGizmoPivot(),
-                this.queryGizmoCoordinate(),
-                this.queryViewMode2D3D(),
-                this.queryGridVisible(),
-                this.queryIconGizmo3D(),
-                this.queryIconGizmoSize()
-            ]);
+        return new Promise(async (resolve) => {
+            try {
+                // Gather all view status information
+                const [
+                    gizmoTool,
+                    gizmoPivot,
+                    gizmoCoordinate,
+                    viewMode2D3D,
+                    gridVisible,
+                    iconGizmo3D,
+                    iconGizmoSize
+                ] = await Promise.allSettled([
+                    this.queryGizmoToolName(),
+                    this.queryGizmoPivot(),
+                    this.queryGizmoCoordinate(),
+                    this.queryViewMode2D3D(),
+                    this.queryGridVisible(),
+                    this.queryIconGizmo3D(),
+                    this.queryIconGizmoSize()
+                ]);
 
-            const status: any = {
-                timestamp: new Date().toISOString()
-            };
+                const status: any = {
+                    timestamp: new Date().toISOString()
+                };
 
-            // Extract data from fulfilled promises
-            if (gizmoTool.status === 'fulfilled' && gizmoTool.value.success) {
-                status.gizmoTool = gizmoTool.value.data.currentTool;
-            }
-            if (gizmoPivot.status === 'fulfilled' && gizmoPivot.value.success) {
-                status.gizmoPivot = gizmoPivot.value.data.currentPivot;
-            }
-            if (gizmoCoordinate.status === 'fulfilled' && gizmoCoordinate.value.success) {
-                status.coordinate = gizmoCoordinate.value.data.coordinate;
-            }
-            if (viewMode2D3D.status === 'fulfilled' && viewMode2D3D.value.success) {
-                status.is2D = viewMode2D3D.value.data.is2D;
-                status.viewMode = viewMode2D3D.value.data.viewMode;
-            }
-            if (gridVisible.status === 'fulfilled' && gridVisible.value.success) {
-                status.gridVisible = gridVisible.value.data.visible;
-            }
-            if (iconGizmo3D.status === 'fulfilled' && iconGizmo3D.value.success) {
-                status.iconGizmo3D = iconGizmo3D.value.data.is3D;
-            }
-            if (iconGizmoSize.status === 'fulfilled' && iconGizmoSize.value.success) {
-                status.iconGizmoSize = iconGizmoSize.value.data.size;
-            }
+                // Extract data from fulfilled promises
+                if (gizmoTool.status === 'fulfilled' && gizmoTool.value.success) {
+                    status.gizmoTool = gizmoTool.value.data.currentTool;
+                }
+                if (gizmoPivot.status === 'fulfilled' && gizmoPivot.value.success) {
+                    status.gizmoPivot = gizmoPivot.value.data.currentPivot;
+                }
+                if (gizmoCoordinate.status === 'fulfilled' && gizmoCoordinate.value.success) {
+                    status.coordinate = gizmoCoordinate.value.data.coordinate;
+                }
+                if (viewMode2D3D.status === 'fulfilled' && viewMode2D3D.value.success) {
+                    status.is2D = viewMode2D3D.value.data.is2D;
+                    status.viewMode = viewMode2D3D.value.data.viewMode;
+                }
+                if (gridVisible.status === 'fulfilled' && gridVisible.value.success) {
+                    status.gridVisible = gridVisible.value.data.visible;
+                }
+                if (iconGizmo3D.status === 'fulfilled' && iconGizmo3D.value.success) {
+                    status.iconGizmo3D = iconGizmo3D.value.data.is3D;
+                }
+                if (iconGizmoSize.status === 'fulfilled' && iconGizmoSize.value.success) {
+                    status.iconGizmoSize = iconGizmoSize.value.data.size;
+                }
 
-            return {
-                success: true,
-                data: status,
-                message: 'Scene view status retrieved successfully'
-            };
+                resolve({
+                    success: true,
+                    data: status,
+                    message: 'Scene view status retrieved successfully'
+                });
 
-        } catch (err: any) {
-            return {
-                success: false,
-                error: `Failed to get scene view status: ${err.message}`
-            };
-        }
+            } catch (err: any) {
+                resolve({
+                    success: false,
+                    error: `Failed to get scene view status: ${err.message}`
+                });
+            }
+        });
     }
 
     private async resetSceneView(): Promise<ToolResponse> {
-        try {
-            // Reset scene view to default settings
-            const resetActions = [
-                this.changeGizmoTool('position'),
-                this.changeGizmoPivot('pivot'),
-                this.changeGizmoCoordinate('local'),
-                this.changeViewMode2D3D(false), // 3D mode
-                this.setGridVisible(true),
-                this.setIconGizmo3D(true),
-                this.setIconGizmoSize(60)
-            ];
+        return new Promise(async (resolve) => {
+            try {
+                // Reset scene view to default settings
+                const resetActions = [
+                    this.changeGizmoTool('position'),
+                    this.changeGizmoPivot('pivot'),
+                    this.changeGizmoCoordinate('local'),
+                    this.changeViewMode2D3D(false), // 3D mode
+                    this.setGridVisible(true),
+                    this.setIconGizmo3D(true),
+                    this.setIconGizmoSize(60)
+                ];
 
-            await Promise.all(resetActions);
+                await Promise.all(resetActions);
 
-            return {
-                success: true,
-                message: 'Scene view reset to default settings',
-                data: {
-                    defaultSettings: {
-                        gizmoTool: 'position',
-                        gizmoPivot: 'pivot',
-                        coordinate: 'local',
-                        viewMode: '3D',
-                        gridVisible: true,
-                        iconGizmo3D: true,
-                        iconGizmoSize: 60
+                resolve({
+                    success: true,
+                    message: 'Scene view reset to default settings',
+                    data: {
+                        defaultSettings: {
+                            gizmoTool: 'position',
+                            gizmoPivot: 'pivot',
+                            coordinate: 'local',
+                            viewMode: '3D',
+                            gridVisible: true,
+                            iconGizmo3D: true,
+                            iconGizmoSize: 60
+                        }
                     }
-                }
-            };
+                });
 
-        } catch (err: any) {
-            return {
-                success: false,
-                error: `Failed to reset scene view: ${err.message}`
-            };
-        }
+            } catch (err: any) {
+                resolve({
+                    success: false,
+                    error: `Failed to reset scene view: ${err.message}`
+                });
+            }
+        });
     }
 }

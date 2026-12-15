@@ -1,0 +1,44 @@
+{
+  "description": "MotionStreak component (extends UIRenderer)",
+  "inherits": "UIRenderer",
+  "properties": {
+    "preview": {
+      "type": "Boolean",
+      "description": "Preview the trailing effect in editor mode.",
+      "default": false
+    },
+    "fadeTime": {
+      "type": "Float",
+      "description": "The fade time to fade.",
+      "default": 1
+    },
+    "minSeg": {
+      "type": "Float",
+      "description": "The minimum segment size.",
+      "default": 1
+    },
+    "stroke": {
+      "type": "Float",
+      "description": "The stroke's width.",
+      "default": 64
+    },
+    "texture": {
+      "type": "cc.Texture2D",
+      "description": "The texture of the MotionStreak.",
+      "default": null
+    },
+    "fastMode": {
+      "type": "Boolean",
+      "description": "The fast Mode.",
+      "default": false
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "onFocusInEditor",
+    "onLostFocusInEditor",
+    "reset"
+  ]
+}

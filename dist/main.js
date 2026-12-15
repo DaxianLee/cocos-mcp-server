@@ -6,8 +6,59 @@ exports.unload = unload;
 const mcp_server_1 = require("./mcp-server");
 const settings_1 = require("./settings");
 const tool_manager_1 = require("./tools/tool-manager");
+const mcp_config_manager_1 = require("./mcp-config-manager");
+const mcp_client_configs_1 = require("./mcp-client-configs");
+const version_detector_1 = require("./compat/version-detector");
+const builtin_prefab_loader_1 = require("./tools/cocos/utils/builtin-prefab-loader");
+let prefabTimer;
 let mcpServer = null;
 let toolManager;
+let portFallbackNotice = null;
+// Content capture launches a second, headless Creator process for the same project.
+function isCliBuildProcess() {
+    // Explicit signal from our own runCliBuild(), immune to any argv reshaping by the editor.
+    if (process.env.MCP_SKIP_AUTOSTART === '1')
+        return true;
+    // A build the user started by hand carries no such variable; the editor's argv is the fallback.
+    return process.argv.includes('--build');
+}
+function syncClients(previousPort, port) {
+    if (previousPort === port)
+        return [];
+    const config = mcp_config_manager_1.MCPConfigManager.generateCocosServerConfig(port, mcp_config_manager_1.MCPConfigManager.projectServerName(Editor.Project.path));
+    return Array.from(mcp_config_manager_1.MCPConfigManager.resyncAllClients(config, previousPort).entries())
+        .filter(([, result]) => result.success)
+        .map(([client]) => mcp_client_configs_1.MCP_CLIENTS[client].name);
+}
+async function startServer() {
+    var _a;
+    const server = mcpServer;
+    if (!server)
+        return { success: false, message: 'Server not initialized' };
+    try {
+        server.updateEnabledTools(toolManager.getEnabledTools());
+        await server.start();
+        if (server !== mcpServer || !server.getStatus().running) {
+            return { success: false, message: 'Server stopped during startup' };
+        }
+        const settings = server.getSettings();
+        const actualPort = server.getStatus().port;
+        const previousPort = (_a = settings.activePort) !== null && _a !== void 0 ? _a : settings.port;
+        const resyncedClients = syncClients(previousPort, actualPort);
+        portFallbackNotice = actualPort === settings.port
+            ? null : { requestedPort: settings.port, actualPort, resyncedClients };
+        if (previousPort !== actualPort) {
+            const updated = Object.assign(Object.assign({}, settings), { activePort: actualPort });
+            server.setSettings(updated);
+            (0, settings_1.saveSettings)(updated);
+        }
+        return { success: true, resyncedClients };
+    }
+    catch (error) {
+        console.error('[MCPServer] Start failed:', error.message);
+        return { success: false, message: error.message };
+    }
+}
 /**
  * @en Registration method for the main process of Extension
  * @zh 为扩展的主进程的注册方法
@@ -20,57 +71,60 @@ exports.methods = {
     openPanel() {
         Editor.Panel.open('cocos-mcp-server');
     },
-    /**
-     * @en Start the MCP server
-     * @zh 启动 MCP 服务器
-     */
-    async startServer() {
-        if (mcpServer) {
-            // 确保使用最新的工具配置
-            const enabledTools = toolManager.getEnabledTools();
-            mcpServer.updateEnabledTools(enabledTools);
-            await mcpServer.start();
-        }
-        else {
-            console.warn('[MCP插件] mcpServer 未初始化');
-        }
+    openToolManager() {
+        Editor.Panel.open('cocos-mcp-server.tool-manager');
     },
-    /**
-     * @en Stop the MCP server
-     * @zh 停止 MCP 服务器
-     */
-    async stopServer() {
-        if (mcpServer) {
-            mcpServer.stop();
-        }
-        else {
-            console.warn('[MCP插件] mcpServer 未初始化');
-        }
+    startServer,
+    stopServer() {
+        portFallbackNotice = null;
+        mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.stop();
+        return { success: true };
     },
     /**
      * @en Get server status
      * @zh 获取服务器状态
      */
     getServerStatus() {
-        const status = mcpServer ? mcpServer.getStatus() : { running: false, port: 0 };
+        const status = mcpServer ? mcpServer.getStatus() : { running: false, port: 0, clients: 0, protocol: 'http' };
         const settings = mcpServer ? mcpServer.getSettings() : (0, settings_1.readSettings)();
-        return Object.assign(Object.assign({}, status), { settings: settings });
+        return Object.assign(Object.assign({}, status), { settings: settings, portFallback: portFallbackNotice });
     },
-    /**
-     * @en Update server settings
-     * @zh 更新服务器设置
-     */
-    updateSettings(settings) {
-        (0, settings_1.saveSettings)(settings);
-        if (mcpServer) {
-            mcpServer.stop();
-            mcpServer = new mcp_server_1.MCPServer(settings);
-            mcpServer.start();
+    async updateSettings(settings) {
+        var _a, _b;
+        if (!Number.isInteger(settings.port) || settings.port < 1024 || settings.port > 65535) {
+            return { success: false, message: 'Port must be between 1024 and 65535' };
+        }
+        if (!Number.isInteger(settings.maxConnections) || settings.maxConnections < 1 || settings.maxConnections > 100) {
+            return { success: false, message: 'Connection limit must be between 1 and 100' };
+        }
+        const previous = (_a = mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.getSettings()) !== null && _a !== void 0 ? _a : (0, settings_1.readSettings)();
+        const previousPort = (_b = previous.activePort) !== null && _b !== void 0 ? _b : previous.port;
+        const portChanged = settings.port !== previous.port;
+        const restart = portChanged || !!settings.allowLanAccess !== !!previous.allowLanAccess;
+        const running = mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.getStatus().running;
+        const shouldStart = (restart && running) || (!running && settings.autoStart && !previous.autoStart);
+        const updated = (0, settings_1.normalizeSettings)(Object.assign(Object.assign(Object.assign({}, previous), settings), { activePort: previousPort }));
+        (0, settings_1.saveSettings)(updated);
+        if (restart) {
+            exports.methods.stopServer();
+        }
+        if (!mcpServer || restart) {
+            mcpServer = new mcp_server_1.MCPServer(updated);
+            mcpServer.updateEnabledTools(toolManager.getEnabledTools());
         }
         else {
-            mcpServer = new mcp_server_1.MCPServer(settings);
-            mcpServer.start();
+            mcpServer.setSettings(updated);
         }
+        if (shouldStart) {
+            const result = await startServer();
+            return Object.assign(Object.assign({}, result), { settings: mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.getSettings() });
+        }
+        const resyncedClients = portChanged ? syncClients(previousPort, updated.port) : [];
+        if (portChanged) {
+            updated.activePort = updated.port;
+            (0, settings_1.saveSettings)(updated);
+        }
+        return { success: true, settings: updated, resyncedClients };
     },
     /**
      * @en Get tools list
@@ -79,11 +133,27 @@ exports.methods = {
     getToolsList() {
         return mcpServer ? mcpServer.getAvailableTools() : [];
     },
+    getFilteredToolsList() {
+        if (!mcpServer)
+            return [];
+        // 获取当前启用的工具
+        const enabledTools = toolManager.getEnabledTools();
+        // 更新MCP服务器的启用工具列表
+        mcpServer.updateEnabledTools(enabledTools);
+        return mcpServer.getFilteredTools(enabledTools);
+    },
     /**
      * @en Get server settings
      * @zh 获取服务器设置
      */
     async getServerSettings() {
+        return mcpServer ? mcpServer.getSettings() : (0, settings_1.readSettings)();
+    },
+    /**
+     * @en Get server settings (alternative method)
+     * @zh 获取服务器设置（替代方法）
+     */
+    async getSettings() {
         return mcpServer ? mcpServer.getSettings() : (0, settings_1.readSettings)();
     },
     // 工具管理器相关方法
@@ -93,6 +163,7 @@ exports.methods = {
     async createToolConfiguration(name, description) {
         try {
             const config = toolManager.createConfiguration(name, description);
+            mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.updateEnabledTools(toolManager.getEnabledTools());
             return { success: true, id: config.id, config };
         }
         catch (error) {
@@ -101,7 +172,9 @@ exports.methods = {
     },
     async updateToolConfiguration(configId, updates) {
         try {
-            return toolManager.updateConfiguration(configId, updates);
+            const config = toolManager.updateConfiguration(configId, updates);
+            mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.updateEnabledTools(toolManager.getEnabledTools());
+            return config;
         }
         catch (error) {
             throw new Error(`更新配置失败: ${error.message}`);
@@ -110,6 +183,7 @@ exports.methods = {
     async deleteToolConfiguration(configId) {
         try {
             toolManager.deleteConfiguration(configId);
+            mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.updateEnabledTools(toolManager.getEnabledTools());
             return { success: true };
         }
         catch (error) {
@@ -119,6 +193,7 @@ exports.methods = {
     async setCurrentToolConfiguration(configId) {
         try {
             toolManager.setCurrentConfiguration(configId);
+            mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.updateEnabledTools(toolManager.getEnabledTools());
             return { success: true };
         }
         catch (error) {
@@ -180,6 +255,206 @@ exports.methods = {
     },
     async getEnabledTools() {
         return toolManager.getEnabledTools();
+    },
+    // ========== 一键配置相关方法 ==========
+    /**
+     * @en Default client-config entry name for this project
+     * @zh 本项目一键配置默认使用的条目名 (按项目命名；旧版已配好的 'cocos-creator' 沿用)
+     */
+    getDefaultServerName() {
+        var _a;
+        try {
+            const settings = mcpServer ? mcpServer.getSettings() : (0, settings_1.readSettings)();
+            return mcp_config_manager_1.MCPConfigManager.defaultServerName(Editor.Project.path, (_a = settings.activePort) !== null && _a !== void 0 ? _a : settings.port);
+        }
+        catch (error) {
+            console.error('[MCP插件] getDefaultServerName failed:', (error === null || error === void 0 ? void 0 : error.message) || error);
+            return mcp_config_manager_1.MCPConfigManager.projectServerName(Editor.Project.path);
+        }
+    },
+    /**
+     * @en Get configuration status for all clients
+     * @zh 获取所有客户端的配置状态
+     */
+    async getConfigStatus(serverName) {
+        try {
+            return { success: true, clients: mcp_config_manager_1.MCPConfigManager.getConfigStatus(serverName) };
+        }
+        catch (error) {
+            console.error('[MCP插件] Failed to get config status:', error);
+            return {
+                success: false,
+                message: error.message,
+                clients: []
+            };
+        }
+    },
+    /**
+     * @en Generate CLI commands for all CLI tools
+     * @zh 为所有CLI工具生成命令
+     */
+    async generateCLICommands(serverConfig) {
+        try {
+            const commands = mcp_config_manager_1.MCPConfigManager.generateCLICommands(serverConfig);
+            return {
+                success: true,
+                commands: commands
+            };
+        }
+        catch (error) {
+            console.error('[MCP插件] Failed to generate CLI commands:', error);
+            return {
+                success: false,
+                message: error.message,
+                commands: { claude: '', gemini: '' }
+            };
+        }
+    },
+    /**
+     * @en Generate config content for a specific client
+     * @zh 为指定客户端生成配置内容
+     */
+    async generateClientConfig(clientType, serverConfig) {
+        try {
+            const configContent = mcp_config_manager_1.MCPConfigManager.generateConfigContent(clientType, serverConfig);
+            return {
+                success: true,
+                content: configContent
+            };
+        }
+        catch (error) {
+            console.error('[MCP插件] Failed to generate config:', error);
+            return {
+                success: false,
+                message: error.message,
+                content: ''
+            };
+        }
+    },
+    /**
+     * @en Add MCP server to a specific client
+     * @zh 添加MCP服务器到指定客户端
+     */
+    async addToClient(clientType, serverConfig) {
+        try {
+            const result = mcp_config_manager_1.MCPConfigManager.addServer(clientType, serverConfig);
+            return result;
+        }
+        catch (error) {
+            console.error('[MCP插件] Failed to add to client:', error);
+            return {
+                success: false,
+                message: error.message
+            };
+        }
+    },
+    /**
+     * @en Remove MCP server from a specific client
+     * @zh 从指定客户端删除MCP服务器
+     */
+    async removeFromClient(clientType, serverName) {
+        try {
+            const result = mcp_config_manager_1.MCPConfigManager.removeServer(clientType, serverName);
+            return result;
+        }
+        catch (error) {
+            console.error('[MCP插件] Failed to remove from client:', error);
+            return {
+                success: false,
+                message: error.message
+            };
+        }
+    },
+    /**
+     * @en Add MCP server to all IDE clients
+     * @zh 添加MCP服务器到所有IDE客户端
+     */
+    async addToAllClients(serverConfig) {
+        try {
+            const results = mcp_config_manager_1.MCPConfigManager.addToAllClients(serverConfig);
+            const formattedResults = {};
+            for (const [clientType, result] of results.entries()) {
+                const clientName = mcp_client_configs_1.MCP_CLIENTS[clientType].name;
+                formattedResults[clientName] = {
+                    success: result.success,
+                    message: result.message,
+                    messageKey: result.messageKey,
+                    messageArgs: result.messageArgs
+                };
+            }
+            return {
+                success: true,
+                results: formattedResults
+            };
+        }
+        catch (error) {
+            console.error('[MCP插件] Failed to add to all clients:', error);
+            return {
+                success: false,
+                message: error.message,
+                results: {}
+            };
+        }
+    },
+    /**
+     * @en Remove MCP server from all IDE clients
+     * @zh 从所有IDE客户端删除MCP服务器
+     */
+    async removeFromAllClients(serverName) {
+        try {
+            const results = mcp_config_manager_1.MCPConfigManager.removeFromAllClients(serverName);
+            const formattedResults = {};
+            for (const [clientType, result] of results.entries()) {
+                const clientName = mcp_client_configs_1.MCP_CLIENTS[clientType].name;
+                formattedResults[clientName] = {
+                    success: result.success,
+                    message: result.message,
+                    messageKey: result.messageKey,
+                    messageArgs: result.messageArgs
+                };
+            }
+            return {
+                success: true,
+                results: formattedResults
+            };
+        }
+        catch (error) {
+            console.error('[MCP插件] Failed to remove from all clients:', error);
+            return {
+                success: false,
+                message: error.message,
+                results: {}
+            };
+        }
+    },
+    /**
+     * @en Open configuration file in default editor
+     * @zh 在默认编辑器中打开配置文件
+     */
+    async openConfigFile(configPath) {
+        try {
+            const allowed = Object.keys(mcp_client_configs_1.MCP_CLIENTS).some(type => {
+                if (type === 'claude-cli' || type === 'gemini-cli')
+                    return false;
+                try {
+                    return (0, mcp_client_configs_1.getConfigFilePath)(type) === configPath;
+                }
+                catch (_a) {
+                    return false;
+                }
+            });
+            if (!allowed || !configPath)
+                throw new Error('Unknown client configuration path.');
+            const message = await require('electron').shell.openPath(configPath);
+            return { success: !message, message };
+        }
+        catch (error) {
+            console.error('[MCP插件] Failed to open config file:', error);
+            return {
+                success: false,
+                message: `打开配置文件失败: ${error.message}`
+            };
+        }
     }
 };
 /**
@@ -187,30 +462,53 @@ exports.methods = {
  * @zh 扩展启动时触发的方法
  */
 function load() {
-    console.log('Cocos MCP Server extension loaded');
-    // 初始化工具管理器
+    if (isCliBuildProcess())
+        return;
+    console.log('[vberAI] Cocos MCP loaded');
+    // ========== Version Detection ==========
+    (0, version_detector_1.initVersionDetector)();
+    // ========== Built-in Prefab Cache ==========
+    // Deferred init with retry — Editor.App.path/version may not be ready during early load
+    const initPrefabWithRetry = (attempt = 1) => {
+        try {
+            const map = (0, builtin_prefab_loader_1.loadBuiltinPrefabMap)();
+            const uiCount = Object.keys(map).filter(k => ['Button', 'Label', 'Sprite', 'EditBox', 'ScrollView', 'Slider', 'ProgressBar', 'Toggle'].includes(k)).length;
+            console.log(`[MCP插件] Loaded ${Object.keys(map).length} built-in prefab UUIDs (${uiCount} UI types) [attempt ${attempt}]`);
+            if (uiCount === 0 && attempt < 3) {
+                // No UI prefabs found — Editor.App may not be ready yet, retry
+                console.log(`[MCP插件] No UI prefabs found, retrying in ${attempt * 3}s...`);
+                (0, builtin_prefab_loader_1.destroyPrefabLoader)(); // clear empty cache so next attempt re-scans
+                prefabTimer = setTimeout(() => initPrefabWithRetry(attempt + 1), attempt * 3000);
+            }
+        }
+        catch (err) {
+            console.warn(`[MCP插件] Failed to load built-in prefabs (attempt ${attempt}): ${err.message}`);
+            if (attempt < 3) {
+                prefabTimer = setTimeout(() => initPrefabWithRetry(attempt + 1), attempt * 3000);
+            }
+        }
+    };
+    prefabTimer = setTimeout(() => initPrefabWithRetry(1), 2000);
     toolManager = new tool_manager_1.ToolManager();
-    // 读取设置
     const settings = (0, settings_1.readSettings)();
     mcpServer = new mcp_server_1.MCPServer(settings);
-    // 初始化MCP服务器的工具列表
-    const enabledTools = toolManager.getEnabledTools();
-    mcpServer.updateEnabledTools(enabledTools);
-    // 如果设置了自动启动，则启动服务器
-    if (settings.autoStart) {
-        mcpServer.start().catch(err => {
-            console.error('Failed to auto-start MCP server:', err);
-        });
-    }
+    mcpServer.updateEnabledTools(toolManager.getEnabledTools());
+    if (settings.autoStart)
+        void startServer();
 }
-/**
- * @en Method triggered when uninstalling the extension
- * @zh 卸载扩展时触发的方法
- */
 function unload() {
-    if (mcpServer) {
-        mcpServer.stop();
-        mcpServer = null;
-    }
+    if (prefabTimer)
+        clearTimeout(prefabTimer);
+    (0, version_detector_1.destroyVersionDetector)();
+    (0, builtin_prefab_loader_1.destroyPrefabLoader)();
+    exports.methods.stopServer();
+    mcpServer = null;
+    // Clear require cache for all extension modules so reload picks up new code
+    const extDir = __dirname;
+    Object.keys(require.cache).forEach(key => {
+        if (key.startsWith(extDir)) {
+            delete require.cache[key];
+        }
+    });
+    console.log('[MCP插件] Module cache cleared for hot reload');
 }
-//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoibWFpbi5qcyIsInNvdXJjZVJvb3QiOiIiLCJzb3VyY2VzIjpbIi4uL3NvdXJjZS9tYWluLnRzIl0sIm5hbWVzIjpbXSwibWFwcGluZ3MiOiI7OztBQTBNQSxvQkFvQkM7QUFNRCx3QkFLQztBQXpPRCw2Q0FBeUM7QUFDekMseUNBQXdEO0FBRXhELHVEQUFtRDtBQUVuRCxJQUFJLFNBQVMsR0FBcUIsSUFBSSxDQUFDO0FBQ3ZDLElBQUksV0FBd0IsQ0FBQztBQUU3Qjs7O0dBR0c7QUFDVSxRQUFBLE9BQU8sR0FBNEM7SUFDNUQ7OztPQUdHO0lBQ0gsU0FBUztRQUNMLE1BQU0sQ0FBQyxLQUFLLENBQUMsSUFBSSxDQUFDLGtCQUFrQixDQUFDLENBQUM7SUFDMUMsQ0FBQztJQUVEOzs7T0FHRztJQUNILEtBQUssQ0FBQyxXQUFXO1FBQ2IsSUFBSSxTQUFTLEVBQUUsQ0FBQztZQUNaLGNBQWM7WUFDZCxNQUFNLFlBQVksR0FBRyxXQUFXLENBQUMsZUFBZSxFQUFFLENBQUM7WUFDbkQsU0FBUyxDQUFDLGtCQUFrQixDQUFDLFlBQVksQ0FBQyxDQUFDO1lBQzNDLE1BQU0sU0FBUyxDQUFDLEtBQUssRUFBRSxDQUFDO1FBQzVCLENBQUM7YUFBTSxDQUFDO1lBQ0osT0FBTyxDQUFDLElBQUksQ0FBQyx3QkFBd0IsQ0FBQyxDQUFDO1FBQzNDLENBQUM7SUFDTCxDQUFDO0lBRUQ7OztPQUdHO0lBQ0gsS0FBSyxDQUFDLFVBQVU7UUFDWixJQUFJLFNBQVMsRUFBRSxDQUFDO1lBQ1osU0FBUyxDQUFDLElBQUksRUFBRSxDQUFDO1FBQ3JCLENBQUM7YUFBTSxDQUFDO1lBQ0osT0FBTyxDQUFDLElBQUksQ0FBQyx3QkFBd0IsQ0FBQyxDQUFDO1FBQzNDLENBQUM7SUFDTCxDQUFDO0lBRUQ7OztPQUdHO0lBQ0gsZUFBZTtRQUNYLE1BQU0sTUFBTSxHQUFHLFNBQVMsQ0FBQyxDQUFDLENBQUMsU0FBUyxDQUFDLFNBQVMsRUFBRSxDQUFDLENBQUMsQ0FBQyxFQUFFLE9BQU8sRUFBRSxLQUFLLEVBQUUsSUFBSSxFQUFFLENBQUMsRUFBRSxDQUFDO1FBQy9FLE1BQU0sUUFBUSxHQUFHLFNBQVMsQ0FBQyxDQUFDLENBQUMsU0FBUyxDQUFDLFdBQVcsRUFBRSxDQUFDLENBQUMsQ0FBQyxJQUFBLHVCQUFZLEdBQUUsQ0FBQztRQUN0RSx1Q0FDTyxNQUFNLEtBQ1QsUUFBUSxFQUFFLFFBQVEsSUFDcEI7SUFDTixDQUFDO0lBRUQ7OztPQUdHO0lBQ0gsY0FBYyxDQUFDLFFBQTJCO1FBQ3RDLElBQUEsdUJBQVksRUFBQyxRQUFRLENBQUMsQ0FBQztRQUN2QixJQUFJLFNBQVMsRUFBRSxDQUFDO1lBQ1osU0FBUyxDQUFDLElBQUksRUFBRSxDQUFDO1lBQ2pCLFNBQVMsR0FBRyxJQUFJLHNCQUFTLENBQUMsUUFBUSxDQUFDLENBQUM7WUFDcEMsU0FBUyxDQUFDLEtBQUssRUFBRSxDQUFDO1FBQ3RCLENBQUM7YUFBTSxDQUFDO1lBQ0osU0FBUyxHQUFHLElBQUksc0JBQVMsQ0FBQyxRQUFRLENBQUMsQ0FBQztZQUNwQyxTQUFTLENBQUMsS0FBSyxFQUFFLENBQUM7UUFDdEIsQ0FBQztJQUNMLENBQUM7SUFFRDs7O09BR0c7SUFDSCxZQUFZO1FBQ1IsT0FBTyxTQUFTLENBQUMsQ0FBQyxDQUFDLFNBQVMsQ0FBQyxpQkFBaUIsRUFBRSxDQUFDLENBQUMsQ0FBQyxFQUFFLENBQUM7SUFDMUQsQ0FBQztJQUVEOzs7T0FHRztJQUNILEtBQUssQ0FBQyxpQkFBaUI7UUFDbkIsT0FBTyxTQUFTLENBQUMsQ0FBQyxDQUFDLFNBQVMsQ0FBQyxXQUFXLEVBQUUsQ0FBQyxDQUFDLENBQUMsSUFBQSx1QkFBWSxHQUFFLENBQUM7SUFDaEUsQ0FBQztJQUVELFlBQVk7SUFDWixLQUFLLENBQUMsbUJBQW1CO1FBQ3JCLE9BQU8sV0FBVyxDQUFDLG1CQUFtQixFQUFFLENBQUM7SUFDN0MsQ0FBQztJQUVELEtBQUssQ0FBQyx1QkFBdUIsQ0FBQyxJQUFZLEVBQUUsV0FBb0I7UUFDNUQsSUFBSSxDQUFDO1lBQ0QsTUFBTSxNQUFNLEdBQUcsV0FBVyxDQUFDLG1CQUFtQixDQUFDLElBQUksRUFBRSxXQUFXLENBQUMsQ0FBQztZQUNsRSxPQUFPLEVBQUUsT0FBTyxFQUFFLElBQUksRUFBRSxFQUFFLEVBQUUsTUFBTSxDQUFDLEVBQUUsRUFBRSxNQUFNLEVBQUUsQ0FBQztRQUNwRCxDQUFDO1FBQUMsT0FBTyxLQUFVLEVBQUUsQ0FBQztZQUNsQixNQUFNLElBQUksS0FBSyxDQUFDLFdBQVcsS0FBSyxDQUFDLE9BQU8sRUFBRSxDQUFDLENBQUM7UUFDaEQsQ0FBQztJQUNMLENBQUM7SUFFRCxLQUFLLENBQUMsdUJBQXVCLENBQUMsUUFBZ0IsRUFBRSxPQUFZO1FBQ3hELElBQUksQ0FBQztZQUNELE9BQU8sV0FBVyxDQUFDLG1CQUFtQixDQUFDLFFBQVEsRUFBRSxPQUFPLENBQUMsQ0FBQztRQUM5RCxDQUFDO1FBQUMsT0FBTyxLQUFVLEVBQUUsQ0FBQztZQUNsQixNQUFNLElBQUksS0FBSyxDQUFDLFdBQVcsS0FBSyxDQUFDLE9BQU8sRUFBRSxDQUFDLENBQUM7UUFDaEQsQ0FBQztJQUNMLENBQUM7SUFFRCxLQUFLLENBQUMsdUJBQXVCLENBQUMsUUFBZ0I7UUFDMUMsSUFBSSxDQUFDO1lBQ0QsV0FBVyxDQUFDLG1CQUFtQixDQUFDLFFBQVEsQ0FBQyxDQUFDO1lBQzFDLE9BQU8sRUFBRSxPQUFPLEVBQUUsSUFBSSxFQUFFLENBQUM7UUFDN0IsQ0FBQztRQUFDLE9BQU8sS0FBVSxFQUFFLENBQUM7WUFDbEIsTUFBTSxJQUFJLEtBQUssQ0FBQyxXQUFXLEtBQUssQ0FBQyxPQUFPLEVBQUUsQ0FBQyxDQUFDO1FBQ2hELENBQUM7SUFDTCxDQUFDO0lBRUQsS0FBSyxDQUFDLDJCQUEyQixDQUFDLFFBQWdCO1FBQzlDLElBQUksQ0FBQztZQUNELFdBQVcsQ0FBQyx1QkFBdUIsQ0FBQyxRQUFRLENBQUMsQ0FBQztZQUM5QyxPQUFPLEVBQUUsT0FBTyxFQUFFLElBQUksRUFBRSxDQUFDO1FBQzdCLENBQUM7UUFBQyxPQUFPLEtBQVUsRUFBRSxDQUFDO1lBQ2xCLE1BQU0sSUFBSSxLQUFLLENBQUMsYUFBYSxLQUFLLENBQUMsT0FBTyxFQUFFLENBQUMsQ0FBQztRQUNsRCxDQUFDO0lBQ0wsQ0FBQztJQUVELEtBQUssQ0FBQyxnQkFBZ0IsQ0FBQyxRQUFnQixFQUFFLFFBQWdCLEVBQUUsT0FBZ0I7UUFDdkUsSUFBSSxDQUFDO1lBQ0QsTUFBTSxhQUFhLEdBQUcsV0FBVyxDQUFDLHVCQUF1QixFQUFFLENBQUM7WUFDNUQsSUFBSSxDQUFDLGFBQWEsRUFBRSxDQUFDO2dCQUNqQixNQUFNLElBQUksS0FBSyxDQUFDLFFBQVEsQ0FBQyxDQUFDO1lBQzlCLENBQUM7WUFFRCxXQUFXLENBQUMsZ0JBQWdCLENBQUMsYUFBYSxDQUFDLEVBQUUsRUFBRSxRQUFRLEVBQUUsUUFBUSxFQUFFLE9BQU8sQ0FBQyxDQUFDO1lBRTVFLGdCQUFnQjtZQUNoQixJQUFJLFNBQVMsRUFBRSxDQUFDO2dCQUNaLE1BQU0sWUFBWSxHQUFHLFdBQVcsQ0FBQyxlQUFlLEVBQUUsQ0FBQztnQkFDbkQsU0FBUyxDQUFDLGtCQUFrQixDQUFDLFlBQVksQ0FBQyxDQUFDO1lBQy9DLENBQUM7WUFFRCxPQUFPLEVBQUUsT0FBTyxFQUFFLElBQUksRUFBRSxDQUFDO1FBQzdCLENBQUM7UUFBQyxPQUFPLEtBQVUsRUFBRSxDQUFDO1lBQ2xCLE1BQU0sSUFBSSxLQUFLLENBQUMsYUFBYSxLQUFLLENBQUMsT0FBTyxFQUFFLENBQUMsQ0FBQztRQUNsRCxDQUFDO0lBQ0wsQ0FBQztJQUVELEtBQUssQ0FBQyxxQkFBcUIsQ0FBQyxPQUFjO1FBQ3RDLElBQUksQ0FBQztZQUNELE9BQU8sQ0FBQyxHQUFHLENBQUMseURBQXlELEVBQUUsT0FBTyxDQUFDLENBQUMsQ0FBQyxPQUFPLENBQUMsTUFBTSxDQUFDLENBQUMsQ0FBQyxDQUFDLENBQUMsQ0FBQztZQUVyRyxNQUFNLGFBQWEsR0FBRyxXQUFXLENBQUMsdUJBQXVCLEVBQUUsQ0FBQztZQUM1RCxJQUFJLENBQUMsYUFBYSxFQUFFLENBQUM7Z0JBQ2pCLE1BQU0sSUFBSSxLQUFLLENBQUMsUUFBUSxDQUFDLENBQUM7WUFDOUIsQ0FBQztZQUVELFdBQVcsQ0FBQyxxQkFBcUIsQ0FBQyxhQUFhLENBQUMsRUFBRSxFQUFFLE9BQU8sQ0FBQyxDQUFDO1lBRTdELGdCQUFnQjtZQUNoQixJQUFJLFNBQVMsRUFBRSxDQUFDO2dCQUNaLE1BQU0sWUFBWSxHQUFHLFdBQVcsQ0FBQyxlQUFlLEVBQUUsQ0FBQztnQkFDbkQsU0FBUyxDQUFDLGtCQUFrQixDQUFDLFlBQVksQ0FBQyxDQUFDO1lBQy9DLENBQUM7WUFFRCxPQUFPLEVBQUUsT0FBTyxFQUFFLElBQUksRUFBRSxDQUFDO1FBQzdCLENBQUM7UUFBQyxPQUFPLEtBQVUsRUFBRSxDQUFDO1lBQ2xCLE1BQU0sSUFBSSxLQUFLLENBQUMsZUFBZSxLQUFLLENBQUMsT0FBTyxFQUFFLENBQUMsQ0FBQztRQUNwRCxDQUFDO0lBQ0wsQ0FBQztJQUVELEtBQUssQ0FBQyx1QkFBdUIsQ0FBQyxRQUFnQjtRQUMxQyxJQUFJLENBQUM7WUFDRCxPQUFPLEVBQUUsVUFBVSxFQUFFLFdBQVcsQ0FBQyxtQkFBbUIsQ0FBQyxRQUFRLENBQUMsRUFBRSxDQUFDO1FBQ3JFLENBQUM7UUFBQyxPQUFPLEtBQVUsRUFBRSxDQUFDO1lBQ2xCLE1BQU0sSUFBSSxLQUFLLENBQUMsV0FBVyxLQUFLLENBQUMsT0FBTyxFQUFFLENBQUMsQ0FBQztRQUNoRCxDQUFDO0lBQ0wsQ0FBQztJQUVELEtBQUssQ0FBQyx1QkFBdUIsQ0FBQyxVQUFrQjtRQUM1QyxJQUFJLENBQUM7WUFDRCxPQUFPLFdBQVcsQ0FBQyxtQkFBbUIsQ0FBQyxVQUFVLENBQUMsQ0FBQztRQUN2RCxDQUFDO1FBQUMsT0FBTyxLQUFVLEVBQUUsQ0FBQztZQUNsQixNQUFNLElBQUksS0FBSyxDQUFDLFdBQVcsS0FBSyxDQUFDLE9BQU8sRUFBRSxDQUFDLENBQUM7UUFDaEQsQ0FBQztJQUNMLENBQUM7SUFFRCxLQUFLLENBQUMsZUFBZTtRQUNqQixPQUFPLFdBQVcsQ0FBQyxlQUFlLEVBQUUsQ0FBQztJQUN6QyxDQUFDO0NBQ0osQ0FBQztBQUVGOzs7R0FHRztBQUNILFNBQWdCLElBQUk7SUFDaEIsT0FBTyxDQUFDLEdBQUcsQ0FBQyxtQ0FBbUMsQ0FBQyxDQUFDO0lBRWpELFdBQVc7SUFDWCxXQUFXLEdBQUcsSUFBSSwwQkFBVyxFQUFFLENBQUM7SUFFaEMsT0FBTztJQUNQLE1BQU0sUUFBUSxHQUFHLElBQUEsdUJBQVksR0FBRSxDQUFDO0lBQ2hDLFNBQVMsR0FBRyxJQUFJLHNCQUFTLENBQUMsUUFBUSxDQUFDLENBQUM7SUFFcEMsaUJBQWlCO0lBQ2pCLE1BQU0sWUFBWSxHQUFHLFdBQVcsQ0FBQyxlQUFlLEVBQUUsQ0FBQztJQUNuRCxTQUFTLENBQUMsa0JBQWtCLENBQUMsWUFBWSxDQUFDLENBQUM7SUFFM0MsbUJBQW1CO0lBQ25CLElBQUksUUFBUSxDQUFDLFNBQVMsRUFBRSxDQUFDO1FBQ3JCLFNBQVMsQ0FBQyxLQUFLLEVBQUUsQ0FBQyxLQUFLLENBQUMsR0FBRyxDQUFDLEVBQUU7WUFDMUIsT0FBTyxDQUFDLEtBQUssQ0FBQyxrQ0FBa0MsRUFBRSxHQUFHLENBQUMsQ0FBQztRQUMzRCxDQUFDLENBQUMsQ0FBQztJQUNQLENBQUM7QUFDTCxDQUFDO0FBRUQ7OztHQUdHO0FBQ0gsU0FBZ0IsTUFBTTtJQUNsQixJQUFJLFNBQVMsRUFBRSxDQUFDO1FBQ1osU0FBUyxDQUFDLElBQUksRUFBRSxDQUFDO1FBQ2pCLFNBQVMsR0FBRyxJQUFJLENBQUM7SUFDckIsQ0FBQztBQUNMLENBQUMiLCJzb3VyY2VzQ29udGVudCI6WyJpbXBvcnQgeyBNQ1BTZXJ2ZXIgfSBmcm9tICcuL21jcC1zZXJ2ZXInO1xuaW1wb3J0IHsgcmVhZFNldHRpbmdzLCBzYXZlU2V0dGluZ3MgfSBmcm9tICcuL3NldHRpbmdzJztcbmltcG9ydCB7IE1DUFNlcnZlclNldHRpbmdzIH0gZnJvbSAnLi90eXBlcyc7XG5pbXBvcnQgeyBUb29sTWFuYWdlciB9IGZyb20gJy4vdG9vbHMvdG9vbC1tYW5hZ2VyJztcblxubGV0IG1jcFNlcnZlcjogTUNQU2VydmVyIHwgbnVsbCA9IG51bGw7XG5sZXQgdG9vbE1hbmFnZXI6IFRvb2xNYW5hZ2VyO1xuXG4vKipcbiAqIEBlbiBSZWdpc3RyYXRpb24gbWV0aG9kIGZvciB0aGUgbWFpbiBwcm9jZXNzIG9mIEV4dGVuc2lvblxuICogQHpoIOS4uuaJqeWxleeahOS4u+i/m+eoi+eahOazqOWGjOaWueazlVxuICovXG5leHBvcnQgY29uc3QgbWV0aG9kczogeyBba2V5OiBzdHJpbmddOiAoLi4uYW55OiBhbnkpID0+IGFueSB9ID0ge1xuICAgIC8qKlxuICAgICAqIEBlbiBPcGVuIHRoZSBNQ1Agc2VydmVyIHBhbmVsXG4gICAgICogQHpoIOaJk+W8gCBNQ1Ag5pyN5Yqh5Zmo6Z2i5p2/XG4gICAgICovXG4gICAgb3BlblBhbmVsKCkge1xuICAgICAgICBFZGl0b3IuUGFuZWwub3BlbignY29jb3MtbWNwLXNlcnZlcicpO1xuICAgIH0sXG5cbiAgICAvKipcbiAgICAgKiBAZW4gU3RhcnQgdGhlIE1DUCBzZXJ2ZXJcbiAgICAgKiBAemgg5ZCv5YqoIE1DUCDmnI3liqHlmahcbiAgICAgKi9cbiAgICBhc3luYyBzdGFydFNlcnZlcigpIHtcbiAgICAgICAgaWYgKG1jcFNlcnZlcikge1xuICAgICAgICAgICAgLy8g56Gu5L+d5L2/55So5pyA5paw55qE5bel5YW36YWN572uXG4gICAgICAgICAgICBjb25zdCBlbmFibGVkVG9vbHMgPSB0b29sTWFuYWdlci5nZXRFbmFibGVkVG9vbHMoKTtcbiAgICAgICAgICAgIG1jcFNlcnZlci51cGRhdGVFbmFibGVkVG9vbHMoZW5hYmxlZFRvb2xzKTtcbiAgICAgICAgICAgIGF3YWl0IG1jcFNlcnZlci5zdGFydCgpO1xuICAgICAgICB9IGVsc2Uge1xuICAgICAgICAgICAgY29uc29sZS53YXJuKCdbTUNQ5o+S5Lu2XSBtY3BTZXJ2ZXIg5pyq5Yid5aeL5YyWJyk7XG4gICAgICAgIH1cbiAgICB9LFxuXG4gICAgLyoqXG4gICAgICogQGVuIFN0b3AgdGhlIE1DUCBzZXJ2ZXJcbiAgICAgKiBAemgg5YGc5q2iIE1DUCDmnI3liqHlmahcbiAgICAgKi9cbiAgICBhc3luYyBzdG9wU2VydmVyKCkge1xuICAgICAgICBpZiAobWNwU2VydmVyKSB7XG4gICAgICAgICAgICBtY3BTZXJ2ZXIuc3RvcCgpO1xuICAgICAgICB9IGVsc2Uge1xuICAgICAgICAgICAgY29uc29sZS53YXJuKCdbTUNQ5o+S5Lu2XSBtY3BTZXJ2ZXIg5pyq5Yid5aeL5YyWJyk7XG4gICAgICAgIH1cbiAgICB9LFxuXG4gICAgLyoqXG4gICAgICogQGVuIEdldCBzZXJ2ZXIgc3RhdHVzXG4gICAgICogQHpoIOiOt+WPluacjeWKoeWZqOeKtuaAgVxuICAgICAqL1xuICAgIGdldFNlcnZlclN0YXR1cygpIHtcbiAgICAgICAgY29uc3Qgc3RhdHVzID0gbWNwU2VydmVyID8gbWNwU2VydmVyLmdldFN0YXR1cygpIDogeyBydW5uaW5nOiBmYWxzZSwgcG9ydDogMCB9O1xuICAgICAgICBjb25zdCBzZXR0aW5ncyA9IG1jcFNlcnZlciA/IG1jcFNlcnZlci5nZXRTZXR0aW5ncygpIDogcmVhZFNldHRpbmdzKCk7XG4gICAgICAgIHJldHVybiB7XG4gICAgICAgICAgICAuLi5zdGF0dXMsXG4gICAgICAgICAgICBzZXR0aW5nczogc2V0dGluZ3NcbiAgICAgICAgfTtcbiAgICB9LFxuXG4gICAgLyoqXG4gICAgICogQGVuIFVwZGF0ZSBzZXJ2ZXIgc2V0dGluZ3NcbiAgICAgKiBAemgg5pu05paw5pyN5Yqh5Zmo6K6+572uXG4gICAgICovXG4gICAgdXBkYXRlU2V0dGluZ3Moc2V0dGluZ3M6IE1DUFNlcnZlclNldHRpbmdzKSB7XG4gICAgICAgIHNhdmVTZXR0aW5ncyhzZXR0aW5ncyk7XG4gICAgICAgIGlmIChtY3BTZXJ2ZXIpIHtcbiAgICAgICAgICAgIG1jcFNlcnZlci5zdG9wKCk7XG4gICAgICAgICAgICBtY3BTZXJ2ZXIgPSBuZXcgTUNQU2VydmVyKHNldHRpbmdzKTtcbiAgICAgICAgICAgIG1jcFNlcnZlci5zdGFydCgpO1xuICAgICAgICB9IGVsc2Uge1xuICAgICAgICAgICAgbWNwU2VydmVyID0gbmV3IE1DUFNlcnZlcihzZXR0aW5ncyk7XG4gICAgICAgICAgICBtY3BTZXJ2ZXIuc3RhcnQoKTtcbiAgICAgICAgfVxuICAgIH0sXG5cbiAgICAvKipcbiAgICAgKiBAZW4gR2V0IHRvb2xzIGxpc3RcbiAgICAgKiBAemgg6I635Y+W5bel5YW35YiX6KGoXG4gICAgICovXG4gICAgZ2V0VG9vbHNMaXN0KCkge1xuICAgICAgICByZXR1cm4gbWNwU2VydmVyID8gbWNwU2VydmVyLmdldEF2YWlsYWJsZVRvb2xzKCkgOiBbXTtcbiAgICB9LFxuXG4gICAgLyoqXG4gICAgICogQGVuIEdldCBzZXJ2ZXIgc2V0dGluZ3NcbiAgICAgKiBAemgg6I635Y+W5pyN5Yqh5Zmo6K6+572uXG4gICAgICovXG4gICAgYXN5bmMgZ2V0U2VydmVyU2V0dGluZ3MoKSB7XG4gICAgICAgIHJldHVybiBtY3BTZXJ2ZXIgPyBtY3BTZXJ2ZXIuZ2V0U2V0dGluZ3MoKSA6IHJlYWRTZXR0aW5ncygpO1xuICAgIH0sXG5cbiAgICAvLyDlt6XlhbfnrqHnkIblmajnm7jlhbPmlrnms5VcbiAgICBhc3luYyBnZXRUb29sTWFuYWdlclN0YXRlKCkge1xuICAgICAgICByZXR1cm4gdG9vbE1hbmFnZXIuZ2V0VG9vbE1hbmFnZXJTdGF0ZSgpO1xuICAgIH0sXG5cbiAgICBhc3luYyBjcmVhdGVUb29sQ29uZmlndXJhdGlvbihuYW1lOiBzdHJpbmcsIGRlc2NyaXB0aW9uPzogc3RyaW5nKSB7XG4gICAgICAgIHRyeSB7XG4gICAgICAgICAgICBjb25zdCBjb25maWcgPSB0b29sTWFuYWdlci5jcmVhdGVDb25maWd1cmF0aW9uKG5hbWUsIGRlc2NyaXB0aW9uKTtcbiAgICAgICAgICAgIHJldHVybiB7IHN1Y2Nlc3M6IHRydWUsIGlkOiBjb25maWcuaWQsIGNvbmZpZyB9O1xuICAgICAgICB9IGNhdGNoIChlcnJvcjogYW55KSB7XG4gICAgICAgICAgICB0aHJvdyBuZXcgRXJyb3IoYOWIm+W7uumFjee9ruWksei0pTogJHtlcnJvci5tZXNzYWdlfWApO1xuICAgICAgICB9XG4gICAgfSxcblxuICAgIGFzeW5jIHVwZGF0ZVRvb2xDb25maWd1cmF0aW9uKGNvbmZpZ0lkOiBzdHJpbmcsIHVwZGF0ZXM6IGFueSkge1xuICAgICAgICB0cnkge1xuICAgICAgICAgICAgcmV0dXJuIHRvb2xNYW5hZ2VyLnVwZGF0ZUNvbmZpZ3VyYXRpb24oY29uZmlnSWQsIHVwZGF0ZXMpO1xuICAgICAgICB9IGNhdGNoIChlcnJvcjogYW55KSB7XG4gICAgICAgICAgICB0aHJvdyBuZXcgRXJyb3IoYOabtOaWsOmFjee9ruWksei0pTogJHtlcnJvci5tZXNzYWdlfWApO1xuICAgICAgICB9XG4gICAgfSxcblxuICAgIGFzeW5jIGRlbGV0ZVRvb2xDb25maWd1cmF0aW9uKGNvbmZpZ0lkOiBzdHJpbmcpIHtcbiAgICAgICAgdHJ5IHtcbiAgICAgICAgICAgIHRvb2xNYW5hZ2VyLmRlbGV0ZUNvbmZpZ3VyYXRpb24oY29uZmlnSWQpO1xuICAgICAgICAgICAgcmV0dXJuIHsgc3VjY2VzczogdHJ1ZSB9O1xuICAgICAgICB9IGNhdGNoIChlcnJvcjogYW55KSB7XG4gICAgICAgICAgICB0aHJvdyBuZXcgRXJyb3IoYOWIoOmZpOmFjee9ruWksei0pTogJHtlcnJvci5tZXNzYWdlfWApO1xuICAgICAgICB9XG4gICAgfSxcblxuICAgIGFzeW5jIHNldEN1cnJlbnRUb29sQ29uZmlndXJhdGlvbihjb25maWdJZDogc3RyaW5nKSB7XG4gICAgICAgIHRyeSB7XG4gICAgICAgICAgICB0b29sTWFuYWdlci5zZXRDdXJyZW50Q29uZmlndXJhdGlvbihjb25maWdJZCk7XG4gICAgICAgICAgICByZXR1cm4geyBzdWNjZXNzOiB0cnVlIH07XG4gICAgICAgIH0gY2F0Y2ggKGVycm9yOiBhbnkpIHtcbiAgICAgICAgICAgIHRocm93IG5ldyBFcnJvcihg6K6+572u5b2T5YmN6YWN572u5aSx6LSlOiAke2Vycm9yLm1lc3NhZ2V9YCk7XG4gICAgICAgIH1cbiAgICB9LFxuXG4gICAgYXN5bmMgdXBkYXRlVG9vbFN0YXR1cyhjYXRlZ29yeTogc3RyaW5nLCB0b29sTmFtZTogc3RyaW5nLCBlbmFibGVkOiBib29sZWFuKSB7XG4gICAgICAgIHRyeSB7XG4gICAgICAgICAgICBjb25zdCBjdXJyZW50Q29uZmlnID0gdG9vbE1hbmFnZXIuZ2V0Q3VycmVudENvbmZpZ3VyYXRpb24oKTtcbiAgICAgICAgICAgIGlmICghY3VycmVudENvbmZpZykge1xuICAgICAgICAgICAgICAgIHRocm93IG5ldyBFcnJvcign5rKh5pyJ5b2T5YmN6YWN572uJyk7XG4gICAgICAgICAgICB9XG4gICAgICAgICAgICBcbiAgICAgICAgICAgIHRvb2xNYW5hZ2VyLnVwZGF0ZVRvb2xTdGF0dXMoY3VycmVudENvbmZpZy5pZCwgY2F0ZWdvcnksIHRvb2xOYW1lLCBlbmFibGVkKTtcbiAgICAgICAgICAgIFxuICAgICAgICAgICAgLy8g5pu05pawTUNQ5pyN5Yqh5Zmo55qE5bel5YW35YiX6KGoXG4gICAgICAgICAgICBpZiAobWNwU2VydmVyKSB7XG4gICAgICAgICAgICAgICAgY29uc3QgZW5hYmxlZFRvb2xzID0gdG9vbE1hbmFnZXIuZ2V0RW5hYmxlZFRvb2xzKCk7XG4gICAgICAgICAgICAgICAgbWNwU2VydmVyLnVwZGF0ZUVuYWJsZWRUb29scyhlbmFibGVkVG9vbHMpO1xuICAgICAgICAgICAgfVxuICAgICAgICAgICAgXG4gICAgICAgICAgICByZXR1cm4geyBzdWNjZXNzOiB0cnVlIH07XG4gICAgICAgIH0gY2F0Y2ggKGVycm9yOiBhbnkpIHtcbiAgICAgICAgICAgIHRocm93IG5ldyBFcnJvcihg5pu05paw5bel5YW354q25oCB5aSx6LSlOiAke2Vycm9yLm1lc3NhZ2V9YCk7XG4gICAgICAgIH1cbiAgICB9LFxuXG4gICAgYXN5bmMgdXBkYXRlVG9vbFN0YXR1c0JhdGNoKHVwZGF0ZXM6IGFueVtdKSB7XG4gICAgICAgIHRyeSB7XG4gICAgICAgICAgICBjb25zb2xlLmxvZyhgW01haW5dIHVwZGF0ZVRvb2xTdGF0dXNCYXRjaCBjYWxsZWQgd2l0aCB1cGRhdGVzIGNvdW50OmAsIHVwZGF0ZXMgPyB1cGRhdGVzLmxlbmd0aCA6IDApO1xuICAgICAgICAgICAgXG4gICAgICAgICAgICBjb25zdCBjdXJyZW50Q29uZmlnID0gdG9vbE1hbmFnZXIuZ2V0Q3VycmVudENvbmZpZ3VyYXRpb24oKTtcbiAgICAgICAgICAgIGlmICghY3VycmVudENvbmZpZykge1xuICAgICAgICAgICAgICAgIHRocm93IG5ldyBFcnJvcign5rKh5pyJ5b2T5YmN6YWN572uJyk7XG4gICAgICAgICAgICB9XG4gICAgICAgICAgICBcbiAgICAgICAgICAgIHRvb2xNYW5hZ2VyLnVwZGF0ZVRvb2xTdGF0dXNCYXRjaChjdXJyZW50Q29uZmlnLmlkLCB1cGRhdGVzKTtcbiAgICAgICAgICAgIFxuICAgICAgICAgICAgLy8g5pu05pawTUNQ5pyN5Yqh5Zmo55qE5bel5YW35YiX6KGoXG4gICAgICAgICAgICBpZiAobWNwU2VydmVyKSB7XG4gICAgICAgICAgICAgICAgY29uc3QgZW5hYmxlZFRvb2xzID0gdG9vbE1hbmFnZXIuZ2V0RW5hYmxlZFRvb2xzKCk7XG4gICAgICAgICAgICAgICAgbWNwU2VydmVyLnVwZGF0ZUVuYWJsZWRUb29scyhlbmFibGVkVG9vbHMpO1xuICAgICAgICAgICAgfVxuICAgICAgICAgICAgXG4gICAgICAgICAgICByZXR1cm4geyBzdWNjZXNzOiB0cnVlIH07XG4gICAgICAgIH0gY2F0Y2ggKGVycm9yOiBhbnkpIHtcbiAgICAgICAgICAgIHRocm93IG5ldyBFcnJvcihg5om56YeP5pu05paw5bel5YW354q25oCB5aSx6LSlOiAke2Vycm9yLm1lc3NhZ2V9YCk7XG4gICAgICAgIH1cbiAgICB9LFxuXG4gICAgYXN5bmMgZXhwb3J0VG9vbENvbmZpZ3VyYXRpb24oY29uZmlnSWQ6IHN0cmluZykge1xuICAgICAgICB0cnkge1xuICAgICAgICAgICAgcmV0dXJuIHsgY29uZmlnSnNvbjogdG9vbE1hbmFnZXIuZXhwb3J0Q29uZmlndXJhdGlvbihjb25maWdJZCkgfTtcbiAgICAgICAgfSBjYXRjaCAoZXJyb3I6IGFueSkge1xuICAgICAgICAgICAgdGhyb3cgbmV3IEVycm9yKGDlr7zlh7rphY3nva7lpLHotKU6ICR7ZXJyb3IubWVzc2FnZX1gKTtcbiAgICAgICAgfVxuICAgIH0sXG5cbiAgICBhc3luYyBpbXBvcnRUb29sQ29uZmlndXJhdGlvbihjb25maWdKc29uOiBzdHJpbmcpIHtcbiAgICAgICAgdHJ5IHtcbiAgICAgICAgICAgIHJldHVybiB0b29sTWFuYWdlci5pbXBvcnRDb25maWd1cmF0aW9uKGNvbmZpZ0pzb24pO1xuICAgICAgICB9IGNhdGNoIChlcnJvcjogYW55KSB7XG4gICAgICAgICAgICB0aHJvdyBuZXcgRXJyb3IoYOWvvOWFpemFjee9ruWksei0pTogJHtlcnJvci5tZXNzYWdlfWApO1xuICAgICAgICB9XG4gICAgfSxcblxuICAgIGFzeW5jIGdldEVuYWJsZWRUb29scygpIHtcbiAgICAgICAgcmV0dXJuIHRvb2xNYW5hZ2VyLmdldEVuYWJsZWRUb29scygpO1xuICAgIH1cbn07XG5cbi8qKlxuICogQGVuIE1ldGhvZCBUcmlnZ2VyZWQgb24gRXh0ZW5zaW9uIFN0YXJ0dXBcbiAqIEB6aCDmianlsZXlkK/liqjml7bop6blj5HnmoTmlrnms5VcbiAqL1xuZXhwb3J0IGZ1bmN0aW9uIGxvYWQoKSB7XG4gICAgY29uc29sZS5sb2coJ0NvY29zIE1DUCBTZXJ2ZXIgZXh0ZW5zaW9uIGxvYWRlZCcpO1xuICAgIFxuICAgIC8vIOWIneWni+WMluW3peWFt+euoeeQhuWZqFxuICAgIHRvb2xNYW5hZ2VyID0gbmV3IFRvb2xNYW5hZ2VyKCk7XG4gICAgXG4gICAgLy8g6K+75Y+W6K6+572uXG4gICAgY29uc3Qgc2V0dGluZ3MgPSByZWFkU2V0dGluZ3MoKTtcbiAgICBtY3BTZXJ2ZXIgPSBuZXcgTUNQU2VydmVyKHNldHRpbmdzKTtcbiAgICBcbiAgICAvLyDliJ3lp4vljJZNQ1DmnI3liqHlmajnmoTlt6XlhbfliJfooahcbiAgICBjb25zdCBlbmFibGVkVG9vbHMgPSB0b29sTWFuYWdlci5nZXRFbmFibGVkVG9vbHMoKTtcbiAgICBtY3BTZXJ2ZXIudXBkYXRlRW5hYmxlZFRvb2xzKGVuYWJsZWRUb29scyk7XG4gICAgXG4gICAgLy8g5aaC5p6c6K6+572u5LqG6Ieq5Yqo5ZCv5Yqo77yM5YiZ5ZCv5Yqo5pyN5Yqh5ZmoXG4gICAgaWYgKHNldHRpbmdzLmF1dG9TdGFydCkge1xuICAgICAgICBtY3BTZXJ2ZXIuc3RhcnQoKS5jYXRjaChlcnIgPT4ge1xuICAgICAgICAgICAgY29uc29sZS5lcnJvcignRmFpbGVkIHRvIGF1dG8tc3RhcnQgTUNQIHNlcnZlcjonLCBlcnIpO1xuICAgICAgICB9KTtcbiAgICB9XG59XG5cbi8qKlxuICogQGVuIE1ldGhvZCB0cmlnZ2VyZWQgd2hlbiB1bmluc3RhbGxpbmcgdGhlIGV4dGVuc2lvblxuICogQHpoIOWNuOi9veaJqeWxleaXtuinpuWPkeeahOaWueazlVxuICovXG5leHBvcnQgZnVuY3Rpb24gdW5sb2FkKCkge1xuICAgIGlmIChtY3BTZXJ2ZXIpIHtcbiAgICAgICAgbWNwU2VydmVyLnN0b3AoKTtcbiAgICAgICAgbWNwU2VydmVyID0gbnVsbDtcbiAgICB9XG59Il19

@@ -1,0 +1,82 @@
+{
+  "description": "RichText component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "string": {
+      "type": "String",
+      "description": "Content string of RichText.",
+      "default": "<color=#00ff00>Rich</color><color=#0fffff>Text</color>"
+    },
+    "horizontalAlign": {
+      "type": "Enum",
+      "description": "Horizontal Alignment of each line in RichText.",
+      "default": 0
+    },
+    "verticalAlign": {
+      "type": "Enum",
+      "description": "Vertical Alignment of each line in RichText.",
+      "default": 0
+    },
+    "fontSize": {
+      "type": "Float",
+      "description": "Font size of RichText.",
+      "default": 40
+    },
+    "fontColor": {
+      "type": "cc.Color",
+      "description": "Font color of RichText. Works when the text content does not have a color parameter set. Transparency cascade is not supported.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "fontFamily": {
+      "type": "String",
+      "description": "Custom System font of RichText.",
+      "default": "Arial"
+    },
+    "font": {
+      "type": "cc.Font",
+      "description": "Custom System font of RichText.",
+      "default": null
+    },
+    "useSystemFont": {
+      "type": "Boolean",
+      "description": "Whether to use system font name or not.",
+      "default": true
+    },
+    "cacheMode": {
+      "type": "Enum",
+      "description": "The cache mode of label. This mode only supports system fonts.",
+      "default": 0
+    },
+    "maxWidth": {
+      "type": "Float",
+      "description": "The maximize width of the RichText.",
+      "default": 0
+    },
+    "lineHeight": {
+      "type": "Float",
+      "description": "Line Height of RichText.",
+      "default": 40
+    },
+    "imageAtlas": {
+      "type": "cc.SpriteAtlas",
+      "description": "The image atlas for the img tag. For each src value in the img tag, there should be a valid spriteFrame in the image atlas.",
+      "default": null
+    },
+    "handleTouchEvent": {
+      "type": "Boolean",
+      "description": "Once checked, the RichText will block all input events (mouse and touch) within the bounding box of the node, preventing the input from penetrating into the underlying node.",
+      "default": true
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "onRestore"
+  ]
+}

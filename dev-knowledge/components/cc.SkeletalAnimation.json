@@ -1,0 +1,52 @@
+{
+  "description": "SkeletalAnimation component (extends Animation)",
+  "inherits": "Animation",
+  "properties": {
+    "sockets": {
+      "type": "Object",
+      "description": "The joint sockets this animation component maintains.<br> Sockets have to be registered here before attaching custom nodes to animated joints.",
+      "default": []
+    },
+    "useBakedAnimation": {
+      "type": "Boolean",
+      "description": "Whether to bake animations. Default to true,<br> which substantially increases performance while making all animations completely fixed.<br> Dynamically changing this property will take effect when pl...",
+      "default": true
+    },
+    "clips": {
+      "type": "cc.AnimationClip[]",
+      "description": "Gets or sets clips this component governs. When set, associated animation state of each existing clip will be stopped. If the existing default clip is not in the set of new clips, default clip will be...",
+      "default": []
+    },
+    "defaultClip": {
+      "type": "cc.AnimationClip",
+      "description": "Gets or sets the default clip. Two clips that both have same non-empty UUID are treat as equivalent.",
+      "default": null
+    },
+    "playOnLoad": {
+      "type": "Boolean",
+      "description": "Whether the default clip should get into playing when this components starts. Note, this field takes no effect if `crossFade()` or `play()` has been called before this component starts.",
+      "default": false
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "pause",
+    "resume",
+    "stop",
+    "querySockets",
+    "rebuildSocketAnimations",
+    "createSocket",
+    "notifySkinnedMeshAdded",
+    "notifySkinnedMeshRemoved",
+    "getUsers",
+    "play",
+    "crossFade",
+    "getState",
+    "createState",
+    "removeState",
+    "addClip",
+    "removeClip"
+  ]
+}

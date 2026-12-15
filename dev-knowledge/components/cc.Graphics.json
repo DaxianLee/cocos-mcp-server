@@ -1,0 +1,76 @@
+{
+  "description": "Graphics component (extends UIRenderer)",
+  "inherits": "UIRenderer",
+  "properties": {
+    "lineWidth": {
+      "type": "Float",
+      "description": "Current line width.",
+      "default": 1
+    },
+    "lineJoin": {
+      "type": "Enum",
+      "description": "Determines how two connecting segments (of lines, arcs or curves) with non-zero lengths in a shape are joined together.",
+      "default": 2
+    },
+    "lineCap": {
+      "type": "Enum",
+      "description": "Determines how the end points of every line are drawn.",
+      "default": 0
+    },
+    "strokeColor": {
+      "type": "cc.Color",
+      "description": "Brush stroke color.",
+      "default": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      }
+    },
+    "fillColor": {
+      "type": "cc.Color",
+      "description": "Fill paint color.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "miterLimit": {
+      "type": "Float",
+      "description": "Set the miter limit ratio.",
+      "default": 10
+    },
+    "color": {
+      "type": "cc.Color",
+      "description": "color",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "onRestore",
+    "moveTo",
+    "lineTo",
+    "bezierCurveTo",
+    "quadraticCurveTo",
+    "arc",
+    "ellipse",
+    "circle",
+    "rect",
+    "roundRect",
+    "fillRect",
+    "clear",
+    "close",
+    "stroke",
+    "fill"
+  ]
+}

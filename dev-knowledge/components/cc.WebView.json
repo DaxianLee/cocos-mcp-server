@@ -1,0 +1,23 @@
+{
+  "description": "WebView component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "url": {
+      "type": "String",
+      "description": "A given URL to be loaded by the WebView, it should have a http or https prefix.",
+      "default": "https://cocos.com"
+    },
+    "webviewEvents": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "The webview's event callback, it will be triggered after the loading is completed or when the loading error occurs.",
+      "default": []
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "setJavascriptInterfaceScheme",
+    "evaluateJS"
+  ]
+}

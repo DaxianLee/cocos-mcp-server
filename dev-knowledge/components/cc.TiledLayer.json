@@ -1,0 +1,95 @@
+{
+  "description": "TiledLayer component (extends UIRenderer)",
+  "inherits": "UIRenderer",
+  "properties": {
+    "count": {
+      "type": "Float",
+      "description": "count"
+    },
+    "x": {
+      "type": "Float",
+      "description": "x"
+    },
+    "y": {
+      "type": "Float",
+      "description": "y"
+    },
+    "width": {
+      "type": "Float",
+      "description": "width"
+    },
+    "height": {
+      "type": "Float",
+      "description": "height"
+    },
+    "row": {
+      "type": "Float",
+      "description": "row"
+    },
+    "col": {
+      "type": "Float",
+      "description": "col"
+    },
+    "tiles": {
+      "type": "Enum",
+      "description": "tiles"
+    },
+    "minCol": {
+      "type": "Float",
+      "description": "minCol"
+    },
+    "maxCol": {
+      "type": "Float",
+      "description": "maxCol"
+    },
+    "left": {
+      "type": "Float",
+      "description": "left"
+    },
+    "bottom": {
+      "type": "Float",
+      "description": "bottom"
+    },
+    "index": {
+      "type": "Float",
+      "description": "index"
+    },
+    "texGrids": {
+      "type": "Enum",
+      "description": "texGrids"
+    },
+    "colorChanged": {
+      "type": "Boolean",
+      "description": "colorChanged"
+    },
+    "renderOrder": {
+      "type": "Enum",
+      "description": "renderOrder"
+    },
+    "enableCulling": {
+      "type": "Boolean",
+      "description": "enable or disable culling"
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "hasTiledNode",
+    "hasAnimation",
+    "addUserNode",
+    "removeUserNode",
+    "destroyUserNode",
+    "getNodesCountByRow",
+    "isUserNodeDirty",
+    "setUserNodeDirty",
+    "getLayerName",
+    "setLayerName",
+    "getProperty",
+    "getPositionAt",
+    "isInvalidPosition",
+    "setTilesGIDAt",
+    "setTileGIDAt",
+    "getTileGIDAt"
+  ]
+}

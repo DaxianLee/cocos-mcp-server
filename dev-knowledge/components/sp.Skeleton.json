@@ -1,0 +1,21 @@
+{
+  "description": "sp.Skeleton component (extends Asset)",
+  "inherits": "Asset",
+  "properties": {
+    "joints": {
+      "type": "String[]",
+      "description": "The path of all bones, the length always equals the length of [[bindposes]]"
+    },
+    "bindposes": {
+      "type": "Object",
+      "description": "The bind poses matrix of all bones, the length always equals the length of [[joints]]"
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "destroy",
+    "validate"
+  ]
+}

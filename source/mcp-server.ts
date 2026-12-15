@@ -1,160 +1,539 @@
+import { redactLog } from './tools/cocos/utils/privacy';
 import * as http from 'http';
 import * as url from 'url';
+import * as os from 'os';
 import { v4 as uuidv4 } from 'uuid';
-import * as path from 'path';
-import * as fs from 'fs';
-import { MCPServerSettings, ServerStatus, ToolDefinition } from './types';
-import { fixCommonJsonIssues } from './utils/json-utils';
-import { SceneTools } from './tools/scene-tools';
-import { NodeTools } from './tools/node-tools';
-import { ComponentTools } from './tools/component-tools';
-import { PrefabTools } from './tools/prefab-tools';
-import { ProjectTools } from './tools/project-tools';
-import { DebugTools } from './tools/debug-tools';
-import { PreferencesTools } from './tools/preferences-tools';
-import { ServerTools } from './tools/server-tools';
-import { BroadcastTools } from './tools/broadcast-tools';
-import { SceneViewTools } from './tools/scene-view-tools';
-import { ReferenceImageTools } from './tools/reference-image-tools';
-import { AssetAdvancedTools } from './tools/asset-advanced-tools';
-import { ValidationTools } from './tools/validation-tools';
+import { MCPServerSettings, ServerStatus, MCPClient, ToolDefinition } from './types';
+import { CocosTools } from './tools/cocos/cocos-tools';
+import { MCPLogger } from './tools/cocos/utils/mcp-logger';
+import { scanForDangerousFiles } from './tools/cocos/utils/file-guard';
+
+// Scene-modifying tools that should trigger auto-save
+const SCENE_MODIFYING_TOOLS = new Set(['cocos_node', 'cocos_component', 'cocos_animation', 'cocos_prefab', 'cocos_spine', 'cocos_label']);
+const SCENE_MODIFYING_ACTIONS = new Set([
+    // Node actions
+    'create', 'delete', 'modify', 'move', 'reorder', 'duplicate', 'paste', 'cut',
+    'mount_script', 'remove_script', 'reset',
+    // Component actions
+    'add', 'remove', 'set_property', 'click_event',
+    // Animation actions
+    'create_clip', 'save_clip',
+    'update_key', 'remove_key', 'move_keys',
+    'create_key', 'create_prop', 'remove_prop', 'clear_keys',
+    'copy_keys_to', 'spacing_keys', 'modify_curve',
+    'add_event', 'delete_event', 'update_event', 'move_events', 'copy_events_to',
+    'remove_node', 'change_node_path',
+    'change_sample', 'change_speed', 'change_wrap_mode',
+    'enter_edit', 'exit_edit', 'batch', 'batch_file', 'preset',
+    // Prefab actions
+    'save', 'apply', 'revert',
+    'instantiate', 'unlink',
+    'edit_enter', 'edit_save', 'edit_exit', 'edit_test',
+    // Batch actions
+    'batch_modify',
+    // Spine actions
+    'set_animation', 'set_skin', 'set_data', 'add_socket', 'remove_socket',
+    // Font actions
+    'set_text', 'set_font', 'set_style', 'set_outline', 'set_shadow',
+    'batch_set_font', 'batch_set_style',
+]);
+
+// Stale streaming client timeout (5 minutes)
+const STALE_CLIENT_TIMEOUT = 5 * 60 * 1000;
 
 export class MCPServer {
     private settings: MCPServerSettings;
     private httpServer: http.Server | null = null;
+    private clients: Map<string, MCPClient> = new Map();
     private tools: Record<string, any> = {};
     private toolsList: ToolDefinition[] = [];
-    private enabledTools: any[] = []; // 存储启用的工具列表
+    private enabledTools?: { category: string; name: string }[];
+    private staleClientTimer: any = null;
+
+    private boundPort?: number;
+    private starting?: Promise<void>;
+
+    /** Project path recorded at server startup — used to detect project switches */
+    private _initialProjectPath: string = '';
+
+    /** Track repeated action calls to suggest batch alternatives */
+    private actionCallCounts: Map<string, { action: string, count: number, lastTime: number }> = new Map();
 
     constructor(settings: MCPServerSettings) {
+        console.log('[MCPServer] Transport: Streamable HTTP (MCP 2025-03-26)');
         this.settings = settings;
         this.initializeTools();
-    }
-
-    private getVersion(): string {
+        // Record project path at startup
         try {
-            const pkgPath = path.join(__dirname, '..', 'package.json');
-            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-            return pkg.version || '0.0.0';
-        } catch {
-            return '0.0.0';
-        }
+            this._initialProjectPath = (globalThis as any).Editor?.Project?.path || '';
+        } catch {}
     }
 
     private initializeTools(): void {
         try {
-            console.log('[MCPServer] Initializing tools...');
-            this.tools.scene = new SceneTools();
-            this.tools.node = new NodeTools();
-            this.tools.component = new ComponentTools();
-            this.tools.prefab = new PrefabTools();
-            this.tools.project = new ProjectTools();
-            this.tools.debug = new DebugTools();
-            this.tools.preferences = new PreferencesTools();
-            this.tools.server = new ServerTools();
-            this.tools.broadcast = new BroadcastTools();
-            this.tools.sceneView = new SceneViewTools();
-            this.tools.referenceImage = new ReferenceImageTools();
-            this.tools.assetAdvanced = new AssetAdvancedTools();
-            this.tools.validation = new ValidationTools();
-            console.log('[MCPServer] Tools initialized successfully');
+            console.log('[MCPServer] Initializing unified CocosTools...');
+            this.tools.cocos = new CocosTools();
+            console.log('[MCPServer] CocosTools initialized');
         } catch (error) {
             console.error('[MCPServer] Error initializing tools:', error);
             throw error;
         }
     }
 
-    public async start(): Promise<void> {
+    private static readonly MAX_PORT_RETRIES = 10;
+
+    /**
+     * The interface to bind. 0.0.0.0 is a superset of 127.0.0.1 — turning LAN access on
+     * never takes local access away — but it also exposes an endpoint that authenticates
+     * nobody, so it stays opt-in.
+     */
+    private bindHost(): string {
+        return this.settings.allowLanAccess ? '0.0.0.0' : '127.0.0.1';
+    }
+
+    private tryListen(port: number): Promise<void> {
+        return new Promise<void>((resolve, reject) => {
+            this.httpServer!.listen(port, this.bindHost(), () => resolve());
+            this.httpServer!.once('error', (err: any) => reject(err));
+        });
+    }
+
+    /**
+     * First non-internal IPv4 address, for showing the reachable LAN URL in the panel.
+     * Null when the machine has no LAN address (offline / loopback only).
+     */
+    static getLanAddress(): string | null {
+        try {
+            const ifaces = os.networkInterfaces();
+            for (const name of Object.keys(ifaces)) {
+                for (const ni of ifaces[name] || []) {
+                    if (ni.family === 'IPv4' && !ni.internal) return ni.address;
+                }
+            }
+        } catch { /* fall through */ }
+        return null;
+    }
+
+    public start(): Promise<void> {
+        if (!this.starting) {
+            this.starting = this.listen().finally(() => { this.starting = undefined; });
+        }
+        return this.starting;
+    }
+
+    private async listen(): Promise<void> {
         if (this.httpServer) {
             console.log('[MCPServer] Server is already running');
             return;
         }
 
         try {
-            console.log(`[MCPServer] Starting HTTP server on port ${this.settings.port}...`);
+            const basePort = this.settings.port;
+            console.log(`[MCPServer] Starting Streamable HTTP server on port ${basePort}...`);
             this.httpServer = http.createServer(this.handleHttpRequest.bind(this));
 
-            await new Promise<void>((resolve, reject) => {
-                this.httpServer!.listen(this.settings.port, '127.0.0.1', () => {
-                    console.log(`[MCPServer] ✅ HTTP server started successfully on http://127.0.0.1:${this.settings.port}`);
-                    console.log(`[MCPServer] Health check: http://127.0.0.1:${this.settings.port}/health`);
-                    console.log(`[MCPServer] MCP endpoint: http://127.0.0.1:${this.settings.port}/mcp`);
-                    resolve();
-                });
-                this.httpServer!.on('error', (err: any) => {
-                    console.error('[MCPServer] ❌ Failed to start server:', err);
-                    if (err.code === 'EADDRINUSE') {
-                        console.error(`[MCPServer] Port ${this.settings.port} is already in use. Please change the port in settings.`);
+            let actualPort = basePort;
+            let started = false;
+
+            // Retry on EADDRINUSE by walking forward — previously a busy port
+            // killed startup outright. The actual bound port is published below.
+            for (let attempt = 0; attempt < MCPServer.MAX_PORT_RETRIES && basePort + attempt <= 65535; attempt++) {
+                actualPort = basePort + attempt;
+                try {
+                    await this.tryListen(actualPort);
+                    started = true;
+                    break;
+                } catch (err: any) {
+                    if (err.code === 'EADDRINUSE' || err.code === 'EACCES') {
+                        console.log(`[MCPServer] Port ${actualPort} in use, trying ${actualPort + 1}...`);
+                        this.httpServer.close();
+                        this.httpServer = http.createServer(this.handleHttpRequest.bind(this));
+                        continue;
                     }
-                    reject(err);
-                });
+                    this.httpServer = null;
+                    throw err;
+                }
+            }
+
+            if (!started) {
+                this.httpServer = null;
+                throw new Error(`All ports ${basePort}-${basePort + MCPServer.MAX_PORT_RETRIES - 1} are in use.`);
+            }
+
+            if (actualPort !== basePort) {
+                this.boundPort = actualPort;
+                console.log(`[MCPServer] Port auto-assigned: ${basePort} -> ${actualPort}`);
+            }
+
+            console.log(`[MCPServer] ✅ Streamable HTTP server started on http://127.0.0.1:${actualPort}`);
+            console.log(`[MCPServer] Health check: http://127.0.0.1:${actualPort}/health`);
+            console.log(`[MCPServer] MCP endpoint: http://127.0.0.1:${actualPort}/mcp`);
+            if (this.settings.allowLanAccess) {
+                const lan = MCPServer.getLanAddress();
+                console.warn(`[MCPServer] ⚠ LAN access is ON — bound to 0.0.0.0. This endpoint authenticates nobody;`
+                    + ` anyone who can reach this host can drive the editor.`);
+                if (lan) console.log(`[MCPServer] LAN endpoint: http://${lan}:${actualPort}/mcp`);
+            }
+
+            // Runtime error handler — prevent server crash on unexpected errors
+            this.httpServer!.on('error', (err: any) => {
+                console.error('[MCPServer] Runtime server error:', err.message);
+            });
+            this.httpServer!.on('clientError', (_err: Error, socket: any) => {
+                if (socket.writable) {
+                    socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+                }
             });
 
+            // Periodically clean up stale streaming clients (every 60s)
+            this.staleClientTimer = setInterval(() => {
+                const now = Date.now();
+                for (const [id, client] of this.clients) {
+                    if (now - client.lastActivity.getTime() > STALE_CLIENT_TIMEOUT) {
+                        console.log(`[MCPServer] Cleaning up stale client: ${id}`);
+                        if (client.heartbeatTimer) clearInterval(client.heartbeatTimer);
+                        try { client.response?.end(); } catch { }
+                        this.clients.delete(id);
+                    }
+                }
+            }, 60000);
+
+            // Publish the ACTUAL listening port so clients don't have to guess
+            // when it drifts (e.g. 4000 → 4001 after a restart leaves the old
+            // port briefly occupied).
+            this.writePortDiscoveryFile(actualPort);
+
             this.setupTools();
-            console.log('[MCPServer] 🚀 MCP Server is ready for connections');
+            console.log('[MCPServer] 🚀 Streamable HTTP MCP Server is ready for connections');
         } catch (error) {
+            // 确保启动失败后 httpServer 引用被清理
+            if (this.httpServer) {
+                try { this.httpServer.close(); } catch {}
+                this.httpServer = null;
+            }
             console.error('[MCPServer] ❌ Failed to start server:', error);
             throw error;
         }
     }
 
     private setupTools(): void {
+        const enabled = this.enabledTools && new Set(this.enabledTools.map(t => `${t.category}_${t.name}`));
         this.toolsList = [];
-        
-        // 如果没有启用工具配置，返回所有工具
-        if (!this.enabledTools || this.enabledTools.length === 0) {
-            for (const [category, toolSet] of Object.entries(this.tools)) {
-                const tools = toolSet.getTools();
-                for (const tool of tools) {
-                    this.toolsList.push({
-                        name: `${category}_${tool.name}`,
-                        description: tool.description,
-                        inputSchema: tool.inputSchema
-                    });
-                }
-            }
-        } else {
-            // 根据启用的工具配置过滤
-            const enabledToolNames = new Set(this.enabledTools.map(tool => `${tool.category}_${tool.name}`));
-            
-            for (const [category, toolSet] of Object.entries(this.tools)) {
-                const tools = toolSet.getTools();
-                for (const tool of tools) {
-                    const toolName = `${category}_${tool.name}`;
-                    if (enabledToolNames.has(toolName)) {
-                        this.toolsList.push({
-                            name: toolName,
-                            description: tool.description,
-                            inputSchema: tool.inputSchema
-                        });
-                    }
-                }
+        for (const [category, toolSet] of Object.entries(this.tools)) {
+            for (const tool of toolSet.getTools()) {
+                const name = `${category}_${tool.name}`;
+                if (!enabled || enabled.has(name)) this.toolsList.push({ ...tool, name });
             }
         }
-        
         console.log(`[MCPServer] Setup tools: ${this.toolsList.length} tools available`);
     }
 
     public async executeToolCall(toolName: string, args: any): Promise<any> {
+        if (!this.toolsList.some(tool => tool.name === toolName)) {
+            return { success: false, error: `Unknown or disabled tool: ${toolName}` };
+        }
+
+        if (args === undefined) args = {};
+        if (!args || typeof args !== 'object' || Array.isArray(args)) {
+            return { success: false, error: 'Tool arguments must be an object.' };
+        }
+
+        // --- Project path safety check ---
+        const currentProjectPath = (globalThis as any).Editor?.Project?.path || '';
+        // 1. Runtime project switch detection (server-side)
+        if (this._initialProjectPath && currentProjectPath && this._initialProjectPath !== currentProjectPath) {
+            return {
+                success: false,
+                error: 'The open project changed. Restart Cocos MCP before editing this project.',
+                projectMismatch: true
+            };
+        }
+        // 2. Client-side project validation (Issue #1)
+        // AI clients can pass expectedProject to verify they're operating on the correct project
+        if (args?.expectedProject && currentProjectPath) {
+            const expected = String(args.expectedProject).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+            const actual = currentProjectPath.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+            if (!expected || (expected !== actual && !actual.endsWith('/' + expected))) {
+                return {
+                    success: false,
+                    error: 'The requested project does not match the open project. Check the MCP endpoint.',
+                    projectMismatch: true
+                };
+            }
+            // Remove from args so handlers don't see it
+            delete args.expectedProject;
+        }
+
+        // Auto-stop preview before scene-modifying operations
+        if (SCENE_MODIFYING_TOOLS.has(toolName) && SCENE_MODIFYING_ACTIONS.has(args?.action)) {
+            await this.ensurePreviewStopped();
+        }
+
+        // SceneTools itself verifies saving before switching. Cancel a pending autosave
+        // so it cannot race the switch or save a different scene.
+        if (toolName === 'cocos_scene' && ['create', 'open', 'close', 'save'].includes(args.action) && this.autoSaveTimer) {
+            clearTimeout(this.autoSaveTimer);
+            this.autoSaveTimer = null;
+        }
+
         const parts = toolName.split('_');
         const category = parts[0];
         const toolMethodName = parts.slice(1).join('_');
-        
+
+        // Scene operation timeout protection — prevent deadlocks when editor scene panel is unresponsive
+        const SCENE_TOOL_TIMEOUT = 30000; // 30 seconds
+        const SCENE_TOOL_NAMES = ['cocos_scene', 'cocos_node', 'cocos_component', 'cocos_builder', 'cocos_composite', 'cocos_prefab'];
+
         if (this.tools[category]) {
-            return await this.tools[category].execute(toolMethodName, args);
+            const toolExecution = this.tools[category].execute(toolMethodName, args);
+
+            let result: any;
+            if (SCENE_TOOL_NAMES.includes(toolName)) {
+                try {
+                    result = await Promise.race([
+                        toolExecution,
+                        new Promise<never>((_, reject) =>
+                            setTimeout(() => reject(new Error(
+                                `Scene operation timed out after ${SCENE_TOOL_TIMEOUT / 1000}s. The editor scene panel may be unresponsive. ` +
+                                'Try reopening the scene (cocos_scene action:"open") or restarting the editor.'
+                            )), SCENE_TOOL_TIMEOUT)
+                        )
+                    ]);
+                } catch (timeoutErr: any) {
+                    MCPLogger.info('MCPServer', `Tool ${toolName} timed out: ${timeoutErr.message}`);
+                    return {
+                        success: false,
+                        error: timeoutErr.message,
+                        timedOut: true,
+                        instruction: 'The scene operation did not complete within the timeout. The editor scene panel may be stuck. Try: 1) Reopen the current scene, 2) Restart Cocos Creator if the problem persists.'
+                    };
+                }
+            } else {
+                result = await toolExecution;
+            }
+
+            // Auto-save scene after modifying operations.
+            // composite/builder/template create or mutate scene nodes on EVERY action (none of their
+            // actions are read-only), so the per-action allowlist would miss them and leave the scene
+            // dirty — treat the whole tool as modifying and save it.
+            const ALWAYS_MODIFYING_TOOLS = new Set(['cocos_composite', 'cocos_builder', 'cocos_template']);
+            const isModifying = ALWAYS_MODIFYING_TOOLS.has(toolName) ||
+                (SCENE_MODIFYING_TOOLS.has(toolName) && SCENE_MODIFYING_ACTIONS.has(args?.action));
+            if (result?.success && isModifying) {
+                // Structural changes (add/remove component and any composite/builder/template
+                // op) save immediately to prevent data loss on a subsequent scene switch.
+                const IMMEDIATE_SAVE_ACTIONS = new Set(['add', 'remove', 'mount_script', 'remove_script']);
+                if (ALWAYS_MODIFYING_TOOLS.has(toolName) || IMMEDIATE_SAVE_ACTIONS.has(args?.action)) {
+                    await this.doAutoSave();
+                } else {
+                    this.autoSaveScene();
+                }
+            }
+
+            // --- Global safety layer ---
+            const SAFETY_REMINDER = '⚠️ NEVER directly edit .scene/.prefab/.anim/.meta files with file-writing tools. Always use cocos_* MCP tools.';
+
+            if (result && typeof result === 'object') {
+                result.warning = result.warning
+                    ? result.warning + ' | ' + SAFETY_REMINDER
+                    : SAFETY_REMINDER;
+
+                // Dangerous file detection in args
+                const guard = scanForDangerousFiles(args);
+                if (guard.detected) {
+                    result.warning = result.warning + ' | ' + guard.guidance;
+                }
+
+                // Keep the full path local for the switch guard and expectedProject checks.
+                result.project = currentProjectPath.split(/[\\/]/).filter(Boolean).pop() || '';
+                for (const key of ['error', 'message', 'warning']) {
+                    if (typeof result[key] === 'string') result[key] = redactLog(result[key]);
+                }
+            }
+
+            return result;
         }
-        
+
         throw new Error(`Tool ${toolName} not found`);
+    }
+
+    /** Debounce timer for auto-save to avoid rapid consecutive saves */
+    private autoSaveTimer: any = null;
+    private static readonly AUTO_SAVE_DELAY = 1000; // 1s debounce
+
+    private autoSaveScene(): void {
+        // Debounce: reset timer on each call, only save after 1s of inactivity
+        if (this.autoSaveTimer) {
+            clearTimeout(this.autoSaveTimer);
+        }
+        this.autoSaveTimer = setTimeout(() => {
+            this.autoSaveTimer = null;
+            this.doAutoSave().catch(() => {});
+        }, MCPServer.AUTO_SAVE_DELAY);
+    }
+
+    private async doAutoSave(): Promise<void> {
+        try {
+            // Check if scene is dirty
+            const isDirty = await Editor.Message.request('scene', 'query-dirty');
+            if (!isDirty) return;
+
+            // query-current-scene returns the scene's UUID (NOT a db:// url) in Cocos 3.8.
+            // Resolve it to a url before the persisted-scene check — the old code compared
+            // the uuid against 'db://' which was always false, so doAutoSave returned here
+            // every time and never actually saved.
+            const sceneUuid = await Editor.Message.request('scene', 'query-current-scene');
+            if (!sceneUuid || typeof sceneUuid !== 'string') return;
+
+            // Untitled/temp scenes have no persisted asset (query-url null/empty) → skip,
+            // since saving them would trigger a "Save As" dialog.
+            const sceneUrl: string | null = await Editor.Message.request('asset-db', 'query-url', sceneUuid);
+            if (!sceneUrl || typeof sceneUrl !== 'string' || !sceneUrl.startsWith('db://')) return;
+
+            // Skip if in prefab edit mode (save-scene in prefab mode may trigger dialogs)
+            try {
+                const tree: any = await Editor.Message.request('scene', 'query-node-tree');
+                const children = tree?.children || tree?.__children__;
+                if (Array.isArray(children)) {
+                    for (const child of children) {
+                        if ((child as any).name === 'should_hide_in_hierarchy') {
+                            MCPLogger.info('MCP', 'Auto-save skipped: in prefab edit mode');
+                            return;
+                        }
+                    }
+                }
+            } catch { /* ignore check failure, proceed with save */ }
+
+            const assetInfo = await Editor.Message.request('asset-db', 'query-asset-info', sceneUrl);
+            if (!assetInfo) return;
+
+            const saved = await Editor.Message.request('scene', 'save-scene');
+            if (saved === false || await Editor.Message.request('scene', 'query-dirty')) {
+                MCPLogger.warn('MCP', 'Automatic scene save could not be confirmed.');
+                return;
+            }
+            MCPLogger.info('MCP', 'Scene auto-saved after tool operation');
+        } catch { }
+    }
+
+    /**
+     * Execute JS in editor's main BrowserWindow where window.xxx (toolbar Vue instance) lives.
+     * Returns the result from the first window that responds.
+     */
+    private async execInToolbar(js: string): Promise<any> {
+        try {
+            const { BrowserWindow } = require('electron');
+            const wins = BrowserWindow.getAllWindows();
+            for (const win of wins) {
+                try {
+                    const result = await win.webContents.executeJavaScript(js);
+                    if (result !== undefined && result !== null) return result;
+                } catch (_) {}
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    /**
+     * Ensure all previews (simulator + editor) are stopped before scene modifications.
+     * No-op if nothing is running. Safe to call repeatedly.
+     */
+    private async ensurePreviewStopped(): Promise<void> {
+        const stopped = await this.execInToolbar(`(async function(){
+            var vm = window.xxx;
+            if (vm && vm.gameView && vm.gameView.isPlay) {
+                await vm.play();
+                return true;
+            }
+            return null;
+        })()`);
+        try { await Editor.Message.request('scene', 'editor-preview-set-play', false); } catch (_) {}
+
+        if (stopped) {
+            await new Promise(resolve => setTimeout(resolve, 300));
+            MCPLogger.info('MCP', 'Preview auto-stopped before scene modification');
+        }
+    }
+
+    public getClients(): MCPClient[] {
+        return Array.from(this.clients.values());
     }
 
     public getAvailableTools(): ToolDefinition[] {
         return this.toolsList;
     }
 
+    public getInstructions(): string {
+        return `vberAI · Cocos Creator MCP Server\n\nCRITICAL RULES:\n`
+            + '1. ⚠️ ABSOLUTELY NEVER use file-writing tools (write_file, edit_file, sed, etc.) on .scene, .prefab, .anim, .meta files. These are serialized UUID-referenced assets — ANY direct text editing WILL corrupt them, causing "资源导入失败" errors that require manual recovery. ALWAYS use MCP tools (cocos_scene, cocos_node, cocos_component, cocos_animation) to modify these assets.\n'
+            + '2. PREFER db:// paths over UUIDs when referencing assets. Example: use "db://assets/textures/player.png" instead of a UUID. MCP tools auto-resolve paths to UUIDs internally. Only use UUIDs when you\'ve obtained them from query tools (cocos_asset, cocos_scene).\n'
+            + '3. NEVER fabricate or guess UUIDs — always query via cocos_asset(action:"query_uuid") or cocos_scene(action:"hierarchy").\n'
+            + '4. If you see "资源导入失败" or broken references, use cocos_scene(action:"validate_scene") to diagnose, then fix via MCP tools.\n'
+            + '\n## QUICK REFERENCE — Intent → Tool\n\n'
+            + '### Scene (场景)\n'
+            + '- Open/save/create scene (打开/保存/创建场景) → cocos_scene\n'
+            + '- View scene tree (查看场景树) → cocos_scene {action:"hierarchy"}\n'
+            + '- Snapshot scene layout (场景快照) → cocos_capture {action:"scene_snapshot"}\n'
+            + '- Real screenshot (真实截图) → cocos_capture {action:"screenshot", mode:"content", scenePath:"db://..."}. content mode runs a web build + headless render: pass rebuild:true ONCE after saving scene changes (~60s, can exceed the client request timeout — retry without rebuild rather than rebuilding again), later captures reuse that build.\n'
+            + '- Validate scene broken refs (验证场景断裂引用) → cocos_scene {action:"validate_scene"}\n'
+            + '- Advanced validation (布局/层级深度检查) → cocos_validate\n'
+            + '- List all component types (列出所有组件类) → cocos_scene {action:"list_components"}\n\n'
+            + '### Node (节点)\n'
+            + '- Create/delete/find node (创建/删除/查找节点) → cocos_node\n'
+            + '- List all nodes (列出所有节点) → cocos_node {action:"list"}\n'
+            + '- Node info (节点信息) → cocos_node {action:"info"} (NOT get_info)\n'
+            + '- Node subtree (子树结构) → cocos_node {action:"tree"} (NOT scene.hierarchy)\n'
+            + '- Move/rename/transform (移动/重命名/变换) → cocos_node {action:"modify"}\n'
+            + '- Reset node (重置节点) → cocos_node {action:"reset"} (NOT reset_transform)\n'
+            + '- Detect node type (检测节点类型) → cocos_node {action:"detect_type"}\n'
+            + '- Remove script (移除脚本) → cocos_node {action:"remove_script"} (NOT component.remove)\n'
+            + '- Mount script (挂载脚本) → cocos_node {action:"mount_script"}\n'
+            + '- Mount + bind props (挂载脚本+绑定属性) → cocos_composite {action:"mount_and_bind"}\n\n'
+            + '### Component (组件)\n'
+            + '- Add/remove component (添加/移除组件) → cocos_component\n'
+            + '- Component info (组件属性详情) → cocos_component {action:"info"} (NOT get_properties)\n'
+            + '- Set property (设置属性) → cocos_component {action:"set_property"}\n'
+            + '- Button click event (按钮点击) → cocos_component {action:"click_event"}\n\n'
+            + '### UI Creation (创建UI)\n'
+            + '- Create ANY UI control (创建任何UI控件) → cocos_composite {action:"create_ui", type:"ScrollView", text:"...", spriteFrame:"db://..."}\n'
+            + '  Supported: Button, Label, Sprite, EditBox, ScrollView, PageView, Slider, ProgressBar, Toggle, ToggleContainer, RichText, Graphics, Mask, Layout, Widget, ParticleSystem2D, VideoPlayer, WebView, TiledMap\n'
+            + '  Shortcuts: spriteFrame, text, fontSize, color — set common properties in one call. Response includes childUuids for further customization.\n'
+            + '  Also: cocos_node {action:"create", type:"Button", parent:"Canvas"}\n'
+            + '- Create button with text (创建按钮) → cocos_composite {action:"create_button", text:"Click"}\n'
+            + '- Create label (创建文本) → cocos_composite {action:"create_label", text:"Hello"}\n'
+            + '- Create image (创建图片) → cocos_composite {action:"create_image", spriteFrame:"db://..."}\n'
+            + '- Build UI from JSON (JSON构建UI) → cocos_builder (supports "type":"Button" prefab shortcut per node)\n'
+            + '- Widget alignment (Widget对齐) → cocos_composite {action:"setup_widget"}\n\n'
+            + '### Prefab (预制体)\n'
+            + '- Create/delete/instantiate prefab (创建/删除/实例化预制体) → cocos_prefab\n'
+            + '- Edit prefab (编辑预制体) → cocos_prefab {action:"edit_enter"}\n\n'
+            + '### Animation (动画)\n'
+            + '- Create/edit animation (创建/编辑动画) → cocos_animation\n'
+            + '- Quick preset (预设: 淡入/缩放) → cocos_animation {action:"preset"}\n'
+            + '- Batch keyframes (批量关键帧) → cocos_animation {action:"batch_file"}\n\n'
+            + '### Assets & Editor (资源与编辑器)\n'
+            + '- Find/query assets (查找资源) → cocos_asset\n'
+            + '- Path↔UUID conversion (路径UUID转换) → cocos_asset {action:"query_uuid"}\n'
+            + '- Project info/logs (项目信息) → cocos_editor\n'
+            + '- Viewport/camera (视口/相机) → cocos_view\n'
+            + '- Align view to node (视角对齐到节点) → cocos_view {action:"camera_align_node"}\n'
+            + '- Start preview (启动预览) → cocos_editor {action:"run"}\n\n'
+            + '### Knowledge (知识库)\n'
+            + '- Component properties (组件属性) → cocos_knowledge {topic:"component_properties"}\n'
+            + '- Tool usage guide (工具指南) → cocos_knowledge {topic:"tool_guide"}\n\n'
+            + '### ⚡ Batch Operations (3+ items → use batch for efficiency)\n'
+            + '- Modify 3+ nodes at once → cocos_node {action:"batch_modify", nodes:[{node:"Name", position:{x,y,z}}, ...]}\n'
+            + '- Bind 3+ button events → cocos_component {action:"batch_click_event", events:[{node, target, componentName, handler}, ...]}\n'
+            + '- Create button with event → cocos_composite {action:"create_button", clickEvent:{target, componentName, handler}}\n'
+            + '- Create 3+ buttons → cocos_composite {action:"batch_create_button", buttons:[...]}\n'
+            + '- Create 3+ labels → cocos_composite {action:"batch_create_label", labels:[...]}\n'
+            + '- Create 3+ images → cocos_composite {action:"batch_create_image", images:[...]}\n';
+    }
+
     public updateEnabledTools(enabledTools: any[]): void {
         console.log(`[MCPServer] Updating enabled tools: ${enabledTools.length} tools`);
         this.enabledTools = enabledTools;
-        this.setupTools(); // 重新设置工具列表
+        this.setupTools();
     }
 
     public getSettings(): MCPServerSettings {
@@ -164,25 +543,44 @@ export class MCPServer {
     private async handleHttpRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
         const parsedUrl = url.parse(req.url || '', true);
         const pathname = parsedUrl.pathname;
-        
-        // Set CORS headers
-        res.setHeader('Access-Control-Allow-Origin', '*');
+
+        if (!this.isAllowedRequest(req)) {
+            res.writeHead(403);
+            res.end(JSON.stringify({ error: 'Forbidden host or origin' }));
+            return;
+        }
+        if (req.headers.origin) res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-        res.setHeader('Content-Type', 'application/json');
-        
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Mcp-Session-Id, MCP-Protocol-Version');
+        res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
+
         if (req.method === 'OPTIONS') {
             res.writeHead(200);
             res.end();
             return;
         }
-        
+
         try {
-            if (pathname === '/mcp' && req.method === 'POST') {
-                await this.handleMCPRequest(req, res);
+            if (pathname === '/mcp') {
+                if (req.method === 'POST') {
+                    console.log('[MCPServer] Handling Streamable HTTP MCP request');
+                    await this.handleMCPRequest(req, res);
+                } else if (req.method === 'GET') {
+                    console.log('[MCPServer] Handling streaming connection request');
+                    await this.handleStreamingConnection(req, res);
+                } else {
+                    res.writeHead(405);
+                    res.end(JSON.stringify({ error: 'Method not allowed' }));
+                }
             } else if (pathname === '/health' && req.method === 'GET') {
                 res.writeHead(200);
-                res.end(JSON.stringify({ status: 'ok', tools: this.toolsList.length }));
+                res.end(JSON.stringify({
+                    status: 'ok',
+                    transport: 'streamable-http',
+                    protocolVersion: '2025-03-26',
+                    tools: this.toolsList.length,
+                    clients: this.clients.size
+                }));
             } else if (pathname?.startsWith('/api/') && req.method === 'POST') {
                 await this.handleSimpleAPIRequest(req, res, pathname);
             } else if (pathname === '/api/tools' && req.method === 'GET') {
@@ -198,43 +596,72 @@ export class MCPServer {
             res.end(JSON.stringify({ error: 'Internal server error' }));
         }
     }
-    
+
     private async handleMCPRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-        let body = '';
-        
-        req.on('data', (chunk) => {
-            body += chunk.toString();
+        const sessionId = this.getSessionId(req);
+
+        const MAX_BODY_SIZE = 5 * 1024 * 1024; // 5MB
+        const chunks: Buffer[] = [];
+        let bodySize = 0;
+        let bodyExceeded = false;
+        req.on('data', (chunk: Buffer) => {
+            bodySize += chunk.length;
+            if (bodySize > MAX_BODY_SIZE) {
+                bodyExceeded = true;
+                req.destroy();
+            } else {
+                chunks.push(chunk);
+            }
         });
-        
+
+        req.on('error', (err: any) => {
+            if (err.code !== 'ECONNRESET' && err.code !== 'ECONNABORTED') {
+                console.error('[MCPServer] MCP request stream error:', err.message);
+            }
+        });
+
         req.on('end', async () => {
+            if (bodyExceeded) {
+                res.writeHead(413);
+                res.end(JSON.stringify({ error: 'Request body too large' }));
+                return;
+            }
             try {
-                // Enhanced JSON parsing with better error handling
-                let message;
-                try {
-                    message = JSON.parse(body);
-                } catch (parseError: any) {
-                    // Try to fix common JSON issues
-                    const fixedBody = fixCommonJsonIssues(body);
-                    try {
-                        message = JSON.parse(fixedBody);
-                        console.log('[MCPServer] Fixed JSON parsing issue');
-                    } catch (secondError) {
-                        throw new Error(`JSON parsing failed: ${parseError.message}. Original body: ${body.substring(0, 500)}...`);
-                    }
-                }
-                
+                const body = Buffer.concat(chunks).toString();
+                const message = JSON.parse(body);
                 const response = await this.handleMessage(message);
-                res.writeHead(200);
-                res.end(JSON.stringify(response));
-            } catch (error: any) {
-                console.error('Error handling MCP request:', error);
-                res.writeHead(400);
+
+                // Streamable HTTP: standard JSON response
+                const isNotification = message.method && (message.id === undefined || message.id === null);
+
+                if (isNotification) {
+                    console.log('[MCPServer] Notification processed, returning 202');
+                    res.writeHead(202);
+                    res.end();
+                } else {
+                    console.log('[MCPServer] Returning JSON response');
+                    const responseHeaders: any = {
+                        'Content-Type': 'application/json',
+                    };
+
+                    if (sessionId) {
+                        responseHeaders['Mcp-Session-Id'] = sessionId;
+                    } else if (message.method === 'initialize') {
+                        const newSessionId = uuidv4();
+                        responseHeaders['Mcp-Session-Id'] = newSessionId;
+                    }
+
+                    res.writeHead(200, responseHeaders);
+                    res.end(JSON.stringify(response));
+                }
+            } catch {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({
                     jsonrpc: '2.0',
                     id: null,
                     error: {
                         code: -32700,
-                        message: `Parse error: ${error.message}`
+                        message: 'Invalid MCP request.'
                     }
                 }));
             }
@@ -254,20 +681,66 @@ export class MCPServer {
                 case 'tools/call':
                     const { name, arguments: args } = params;
                     const toolResult = await this.executeToolCall(name, args);
-                    result = { content: [{ type: 'text', text: JSON.stringify(toolResult) }] };
+
+                    // Pull off any inline image (e.g. cocos_capture screenshot) so the
+                    // large base64 payload is returned as a proper MCP image block
+                    // instead of being embedded in the JSON text.
+                    const inlineImage = toolResult && typeof toolResult === 'object' ? (toolResult as any).image : null;
+                    if (inlineImage) { delete (toolResult as any).image; }
+
+                    // Track repeated actions and suggest batch alternatives
+                    const actionName = args?.action as string;
+                    const batchableActions: Record<string, string> = { modify: 'batch_modify', click_event: 'batch_click_event' };
+                    if (toolResult.success && Object.prototype.hasOwnProperty.call(batchableActions, actionName)) {
+                        const now = Date.now();
+                        const key = actionName;
+                        const entry = this.actionCallCounts.get(key);
+                        if (entry && (now - entry.lastTime) < 30000) {
+                            entry.count++;
+                            entry.lastTime = now;
+                        } else {
+                            this.actionCallCounts.set(key, { action: actionName, count: 1, lastTime: now });
+                        }
+                        const current = this.actionCallCounts.get(key)!;
+                        if (current.count >= 3) {
+                            toolResult.batchHint = 'Consider using ' + batchableActions[actionName] + ' for repeated operations.';
+                            current.count = 0; // reset after suggestion
+                        }
+                    } else if (actionName) {
+                        // Reset counters when a different action is called
+                        this.actionCallCounts.clear();
+                    }
+
+                    const ccContent: any[] = [{ type: 'text', text: JSON.stringify(toolResult) }];
+                    if (inlineImage && inlineImage.data) {
+                        ccContent.push({ type: 'image', data: inlineImage.data, mimeType: inlineImage.mimeType || 'image/png' });
+                    }
+                    result = { content: ccContent };
                     break;
                 case 'initialize':
-                    // MCP initialization
+                    const supportedVersion = '2025-03-26';
+
                     result = {
-                        protocolVersion: '2024-11-05',
+                        protocolVersion: supportedVersion,
                         capabilities: {
-                            tools: {}
+                            tools: {
+                                listChanged: true
+                            }
                         },
                         serverInfo: {
                             name: 'cocos-mcp-server',
-                            version: this.getVersion()
-                        }
+                            title: 'vberAI · Cocos Creator MCP',
+                            version: require('../package.json').version,
+                        },
+                        instructions: this.getInstructions(),
                     };
+                    break;
+                case 'ping':
+                    result = {};
+                    break;
+                case 'notifications/initialized':
+                    // Client confirms initialization is complete - this is a notification
+                    result = null;
                     break;
                 default:
                     throw new Error(`Unknown method: ${method}`);
@@ -284,85 +757,246 @@ export class MCPServer {
                 id,
                 error: {
                     code: -32603,
-                    message: error.message
+                    message: redactLog(String(error.message))
                 }
             };
         }
     }
 
+    private getSessionId(req: http.IncomingMessage): string | null {
+        return req.headers['mcp-session-id'] as string || null;
+    }
+
+    private isAllowedRequest(req: http.IncomingMessage): boolean {
+        // Match the actual socket, including fallback ports. Native MCP clients omit Origin.
+        const port = req.socket.localPort;
+        const host = req.headers.host?.toLowerCase();
+        if (!host || !port) return false;
+        const hosts = ['127.0.0.1', 'localhost'];
+        if (this.settings.allowLanAccess && req.socket.localAddress) hosts.push(req.socket.localAddress);
+        if (!hosts.some(name => host === name + ':' + port)) return false;
+        const origin = req.headers.origin;
+        if (origin !== undefined) return origin === 'http://' + host;
+        return !req.headers['sec-fetch-site'] || ['none', 'same-origin'].includes(String(req.headers['sec-fetch-site']));
+    }
+
+    private async handleStreamingConnection(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+        if (this.clients.size >= this.settings.maxConnections) {
+            res.writeHead(503);
+            res.end(JSON.stringify({ error: 'Maximum streaming connections reached' }));
+            return;
+        }
+
+        const sessionId = this.getSessionId(req) || uuidv4();
+
+        // Set streaming headers
+        res.writeHead(200, {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive',
+            'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+            'Mcp-Session-Id': sessionId
+        });
+
+        // Create client record
+        const client: MCPClient = {
+            id: sessionId,
+            lastActivity: new Date(),
+            userAgent: req.headers['user-agent'],
+            response: res
+        };
+
+        this.clients.set(sessionId, client);
+
+        // Enable TCP keepAlive to prevent OS/firewall from dropping idle connections
+        const socket = req.socket;
+        if (socket && typeof socket.setKeepAlive === 'function') {
+            socket.setKeepAlive(true, 20000); // 20s interval
+        }
+
+        // Send connection confirmation
+        res.write(`: Streamable HTTP connection established\n\n`);
+
+        // SSE heartbeat — send ping comment every 30s to keep connection alive through proxies/NAT
+        const heartbeatTimer = setInterval(() => {
+            try {
+                if (!res.destroyed) {
+                    res.write(`: ping\n\n`);
+                } else {
+                    clearInterval(heartbeatTimer);
+                }
+            } catch {
+                clearInterval(heartbeatTimer);
+            }
+        }, 30000);
+        client.heartbeatTimer = heartbeatTimer;
+
+        const cleanupClient = () => {
+            clearInterval(heartbeatTimer);
+            if (this.clients.get(sessionId) === client) this.clients.delete(sessionId);
+        };
+
+        // Handle client disconnect
+        res.once('close', cleanupClient);
+
+        req.on('error', (err: any) => {
+            // Distinguish between normal disconnections and actual errors
+            if (err.code === 'ECONNRESET' || err.code === 'ECONNABORTED') {
+            } else {
+                console.error(`[MCPServer] Streaming client error: ${sessionId}`, err);
+            }
+            cleanupClient();
+        });
+    }
+
+    /** Write the actual listening port to settings/.mcp-port.json for discovery. */
+    private writePortDiscoveryFile(port: number): void {
+        try {
+            const fs = require('fs');
+            const path = require('path');
+            const projectPath = this._initialProjectPath || (globalThis as any).Editor?.Project?.path || '';
+            if (!projectPath) return;
+            const dir = path.join(projectPath, 'settings');
+            if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+            const file = path.join(dir, '.mcp-port.json');
+            fs.writeFileSync(file, JSON.stringify({
+                port,
+                url: `http://127.0.0.1:${port}/mcp`,
+                health: `http://127.0.0.1:${port}/health`,
+                pid: process.pid,
+                updatedAt: new Date().toISOString(),
+            }, null, 2), 'utf8');
+        } catch (e: any) {
+            console.warn('[MCPServer] Failed to write port discovery file:', e.message);
+        }
+    }
+
+    /** Remove the port discovery file when the server stops. */
+    private clearPortDiscoveryFile(): void {
+        try {
+            const fs = require('fs');
+            const path = require('path');
+            const projectPath = this._initialProjectPath || (globalThis as any).Editor?.Project?.path || '';
+            if (!projectPath) return;
+            const file = path.join(projectPath, 'settings', '.mcp-port.json');
+            if (fs.existsSync(file)) fs.unlinkSync(file);
+        } catch (_) { /* ignore */ }
+    }
+
     public stop(): void {
+        if (this.httpServer?.listening) this.clearPortDiscoveryFile();
+        this.boundPort = undefined;
+        MCPLogger.clear();
+        // Stop stale client cleanup timer
+        if (this.staleClientTimer) {
+            clearInterval(this.staleClientTimer);
+            this.staleClientTimer = null;
+        }
+        // Stop auto-save timer
+        if (this.autoSaveTimer) {
+            clearTimeout(this.autoSaveTimer);
+            this.autoSaveTimer = null;
+        }
         if (this.httpServer) {
             this.httpServer.close();
             this.httpServer = null;
-            console.log('[MCPServer] HTTP server stopped');
+            console.log('[MCPServer] Streamable HTTP server stopped');
         }
+        // Clean up all heartbeat timers
+        for (const client of this.clients.values()) {
+            if (client.heartbeatTimer) clearInterval(client.heartbeatTimer);
+            client.response?.end();
+        }
+        this.clients.clear();
     }
 
     public getStatus(): ServerStatus {
         return {
-            running: !!this.httpServer,
-            port: this.settings.port
+            running: !!this.httpServer?.listening,
+            port: this.boundPort ?? this.settings.port,
+            clients: this.clients.size
         };
     }
 
+    /** Replace the settings without restarting the listener (for non-listener fields). */
+    public setSettings(settings: MCPServerSettings) {
+        this.settings = settings;
+    }
+
+    public getFilteredTools(enabledTools: any[]): ToolDefinition[] {
+        if (!enabledTools) {
+            return this.toolsList;
+        }
+        const enabledToolNames = new Set(enabledTools.map(tool => `${tool.category}_${tool.name}`));
+        return this.toolsList.filter(tool => enabledToolNames.has(tool.name));
+    }
+
     private async handleSimpleAPIRequest(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): Promise<void> {
-        let body = '';
-        
-        req.on('data', (chunk) => {
-            body += chunk.toString();
+        const MAX_BODY_SIZE = 5 * 1024 * 1024; // 5MB
+        const apiChunks: Buffer[] = [];
+        let apiBodySize = 0;
+        let bodyExceeded = false;
+
+        req.on('data', (chunk: Buffer) => {
+            apiBodySize += chunk.length;
+            if (apiBodySize > MAX_BODY_SIZE) {
+                bodyExceeded = true;
+                req.destroy();
+            } else {
+                apiChunks.push(chunk);
+            }
         });
-        
+
+        req.on('error', (err: any) => {
+            if (err.code !== 'ECONNRESET' && err.code !== 'ECONNABORTED') {
+                console.error('[MCPServer] API request stream error:', err.message);
+            }
+        });
+
         req.on('end', async () => {
+            if (bodyExceeded) {
+                res.writeHead(413);
+                res.end(JSON.stringify({ error: 'Request body too large' }));
+                return;
+            }
             try {
-                // Extract tool name from path like /api/node/set_position
+                const body = Buffer.concat(apiChunks).toString();
                 const pathParts = pathname.split('/').filter(p => p);
-                if (pathParts.length < 3) {
+                if (pathParts.length !== 3) {
                     res.writeHead(400);
                     res.end(JSON.stringify({ error: 'Invalid API path. Use /api/{category}/{tool_name}' }));
                     return;
                 }
-                
+
                 const category = pathParts[1];
                 const toolName = pathParts[2];
                 const fullToolName = `${category}_${toolName}`;
-                
-                // Parse parameters with enhanced error handling
+
                 let params;
                 try {
                     params = body ? JSON.parse(body) : {};
-                } catch (parseError: any) {
-                    // Try to fix JSON issues
-                    const fixedBody = fixCommonJsonIssues(body);
-                    try {
-                        params = JSON.parse(fixedBody);
-                        console.log('[MCPServer] Fixed API JSON parsing issue');
-                    } catch (secondError: any) {
-                        res.writeHead(400);
-                        res.end(JSON.stringify({
-                            error: 'Invalid JSON in request body',
-                            details: parseError.message,
-                            receivedBody: body.substring(0, 200)
-                        }));
-                        return;
-                    }
+                } catch {
+                    res.writeHead(400);
+                    res.end(JSON.stringify({
+                        error: 'Invalid JSON in request body'
+                    }));
+                    return;
                 }
-                
-                // Execute tool
+
                 const result = await this.executeToolCall(fullToolName, params);
-                
+
                 res.writeHead(200);
                 res.end(JSON.stringify({
-                    success: true,
+                    success: result.success,
                     tool: fullToolName,
                     result: result
                 }));
-                
-            } catch (error: any) {
-                console.error('Simple API error:', error);
+
+            } catch {
                 res.writeHead(500);
                 res.end(JSON.stringify({
                     success: false,
-                    error: error.message,
+                    error: 'Tool request failed.',
                     tool: pathname
                 }));
             }
@@ -374,59 +1008,14 @@ export class MCPServer {
             const parts = tool.name.split('_');
             const category = parts[0];
             const toolName = parts.slice(1).join('_');
-            
+
             return {
                 name: tool.name,
                 category: category,
                 toolName: toolName,
                 description: tool.description,
-                apiPath: `/api/${category}/${toolName}`,
-                curlExample: this.generateCurlExample(category, toolName, tool.inputSchema)
+                apiPath: `/api/${category}/${toolName}`
             };
         });
-    }
-
-    private generateCurlExample(category: string, toolName: string, schema: any): string {
-        // Generate sample parameters based on schema
-        const sampleParams = this.generateSampleParams(schema);
-        const jsonString = JSON.stringify(sampleParams, null, 2);
-        
-        return `curl -X POST http://127.0.0.1:${this.settings.port}/api/${category}/${toolName} \\
-  -H "Content-Type: application/json" \\
-  -d '${jsonString}'`;
-    }
-
-    private generateSampleParams(schema: any): any {
-        if (!schema || !schema.properties) return {};
-        
-        const sample: any = {};
-        for (const [key, prop] of Object.entries(schema.properties as any)) {
-            const propSchema = prop as any;
-            switch (propSchema.type) {
-                case 'string':
-                    sample[key] = propSchema.default || 'example_string';
-                    break;
-                case 'number':
-                    sample[key] = propSchema.default || 42;
-                    break;
-                case 'boolean':
-                    sample[key] = propSchema.default || true;
-                    break;
-                case 'object':
-                    sample[key] = propSchema.default || { x: 0, y: 0, z: 0 };
-                    break;
-                default:
-                    sample[key] = 'example_value';
-            }
-        }
-        return sample;
-    }
-
-    public updateSettings(settings: MCPServerSettings) {
-        this.settings = settings;
-        if (this.httpServer) {
-            this.stop();
-            this.start();
-        }
     }
 }

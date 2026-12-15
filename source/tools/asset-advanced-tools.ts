@@ -286,7 +286,7 @@ export class AssetAdvancedTools implements ToolExecutor {
     // 新的整合处理函数
     private async handleAssetManage(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'import':
                 return await this.batchImportAssets(args.assets, args.overwrite);
@@ -303,7 +303,7 @@ export class AssetAdvancedTools implements ToolExecutor {
 
     private async handleAssetAnalyze(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             // case 'validate_refs': // COMMENTED OUT - Requires complex project analysis
             //     return await this.validateAssetReferences(args.folder);
@@ -322,7 +322,7 @@ export class AssetAdvancedTools implements ToolExecutor {
     /*
     private async handleAssetOptimize(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'compress_textures':
                 return await this.compressTextures(args.folder, args.quality, args.format, args.recursive);
@@ -334,7 +334,7 @@ export class AssetAdvancedTools implements ToolExecutor {
 
     private async handleAssetSystem(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'check_ready':
                 return await this.queryAssetDbReady();
@@ -349,7 +349,7 @@ export class AssetAdvancedTools implements ToolExecutor {
 
     private async handleAssetQuery(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'get_info':
                 return await this.getAssetInfo(args.assetPath);
@@ -372,7 +372,7 @@ export class AssetAdvancedTools implements ToolExecutor {
 
     private async handleAssetOperations(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'create':
                 return await this.createAsset(args.url, args.content, args.overwrite);
@@ -464,12 +464,14 @@ export class AssetAdvancedTools implements ToolExecutor {
         let errorCount = 0;
 
         for (const asset of assets) {
+            // Normalize Windows backslash paths
+            if (asset.sourcePath) asset.sourcePath = asset.sourcePath.replace(/\\/g, '/');
             try {
                 const result = await (Editor.Message.request as any)('asset-db', 'create-asset', asset.targetUrl, {
                     source: asset.sourcePath,
                     rename: !(overwrite || false)
                 });
-                
+
                 results.push({
                     sourcePath: asset.sourcePath,
                     targetUrl: asset.targetUrl,
@@ -592,12 +594,12 @@ export class AssetAdvancedTools implements ToolExecutor {
             // 获取实际的资源数据
             const allAssetsResponse = await Editor.Message.request('asset-db', 'query-assets');
             const allAssets = Array.isArray(allAssetsResponse) ? allAssetsResponse : [];
-            
+
             // 过滤指定文件夹的资源
-            const filteredAssets = allAssets.filter(asset => 
+            const filteredAssets = allAssets.filter(asset =>
                 asset.path && asset.path.includes(folder)
             );
-            
+
             // 构建资源清单 - 只包含基础信息，不包含模拟的元数据
             const assets = filteredAssets.map(asset => {
                 return {
@@ -608,7 +610,7 @@ export class AssetAdvancedTools implements ToolExecutor {
                     // NOTE: includeMetadata parameter ignored - detailed metadata requires APIs not available in current MCP
                 };
             });
-            
+
             const manifest = {
                 folder,
                 format,
@@ -621,7 +623,7 @@ export class AssetAdvancedTools implements ToolExecutor {
                     // NOTE: totalSize calculation removed - requires file system APIs not available in MCP
                 }
             };
-            
+
             return {
                 success: true,
                 message: `✅ Asset manifest exported with ${assets.length} assets`,
@@ -634,7 +636,7 @@ export class AssetAdvancedTools implements ToolExecutor {
             };
         }
     }
-    
+
     private groupAssetsByType(assets: any[]): any {
         const grouped: any = {};
         assets.forEach(asset => {
@@ -646,454 +648,509 @@ export class AssetAdvancedTools implements ToolExecutor {
 
     // New asset operation methods moved from project-tools.ts
     private async refreshAssets(folder?: string): Promise<ToolResponse> {
-        const targetPath = folder || 'db://assets';
-        try {
-            await Editor.Message.request('asset-db', 'refresh-asset', targetPath);
-            return {
-                success: true,
-                message: `✅ Assets refreshed in: ${targetPath}`,
-                data: { folder: targetPath }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            const targetPath = folder || 'db://assets';
+
+            Editor.Message.request('asset-db', 'refresh-asset', targetPath).then(() => {
+                resolve({
+                    success: true,
+                    message: `✅ Assets refreshed in: ${targetPath}`,
+                    data: { folder: targetPath }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async importAsset(sourcePath: string, targetFolder: string): Promise<ToolResponse> {
+        // Normalize Windows backslash paths to forward slashes (Issue #2)
+        sourcePath = sourcePath.replace(/\\/g, '/');
         if (!fs.existsSync(sourcePath)) {
-            return { success: false, error: 'Source file not found' };
+            return { success: false, error: `Source file not found: "${sourcePath}". Ensure path uses forward slashes (/) on Windows.` };
         }
 
-        const fileName = path.basename(sourcePath);
         const targetPath = targetFolder.startsWith('db://') ?
             targetFolder : `db://assets/${targetFolder}`;
 
-        try {
-            const result: any = await Editor.Message.request('asset-db', 'import-asset', sourcePath, `${targetPath}/${fileName}`);
-            return {
-                success: true,
-                message: `✅ Asset imported: ${fileName}`,
-                data: {
-                    uuid: result.uuid,
-                    path: result.url,
-                    fileName
+        // If sourcePath is a directory, import each file individually to avoid path nesting (Issue #3)
+        const stat = fs.statSync(sourcePath);
+        if (stat.isDirectory()) {
+            const files = fs.readdirSync(sourcePath);
+            const importableFiles = files.filter((f: string) => !f.endsWith('.meta') && !f.startsWith('.'));
+            let successCount = 0;
+            const results: any[] = [];
+
+            for (const file of importableFiles) {
+                const filePath = path.join(sourcePath, file);
+                const fileStat = fs.statSync(filePath);
+                if (fileStat.isDirectory()) continue; // Skip subdirectories for now
+
+                try {
+                    const result = await (Editor.Message.request as any)('asset-db', 'import-asset', filePath, `${targetPath}/${file}`);
+                    results.push({ file, success: true, uuid: result?.uuid });
+                    successCount++;
+                } catch (err: any) {
+                    results.push({ file, success: false, error: err.message });
                 }
+            }
+
+            return {
+                success: successCount > 0,
+                message: `✅ Imported ${successCount}/${importableFiles.length} files from directory into ${targetPath}`,
+                data: { successCount, total: importableFiles.length, results }
             };
-        } catch (err: any) {
-            return { success: false, error: err.message };
         }
+
+        // Single file import
+        const fileName = path.basename(sourcePath);
+        return new Promise((resolve) => {
+            Editor.Message.request('asset-db', 'import-asset', sourcePath, `${targetPath}/${fileName}`).then((result: any) => {
+                resolve({
+                    success: true,
+                    message: `✅ Asset imported: ${fileName}`,
+                    data: {
+                        uuid: result.uuid,
+                        path: result.url,
+                        fileName
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async getAssetInfo(assetPath: string): Promise<ToolResponse> {
-        try {
-            const assetInfo: any = await Editor.Message.request('asset-db', 'query-asset-info', assetPath);
-            if (!assetInfo) {
-                return { success: false, error: 'Asset not found' };
-            }
+        return new Promise((resolve) => {
+            Editor.Message.request('asset-db', 'query-asset-info', assetPath).then((assetInfo: any) => {
+                if (!assetInfo) {
+                    throw new Error('Asset not found');
+                }
 
-            const info: AssetInfo = {
-                name: assetInfo.name,
-                uuid: assetInfo.uuid,
-                path: assetInfo.url,
-                type: assetInfo.type,
-                size: assetInfo.size,
-                isDirectory: assetInfo.isDirectory
-            };
-
-            if (assetInfo.meta) {
-                info.meta = {
-                    ver: assetInfo.meta.ver,
-                    importer: assetInfo.meta.importer
+                const info: AssetInfo = {
+                    name: assetInfo.name,
+                    uuid: assetInfo.uuid,
+                    path: assetInfo.url,
+                    type: assetInfo.type,
+                    size: assetInfo.size,
+                    isDirectory: assetInfo.isDirectory
                 };
-            }
 
-            return {
-                success: true,
-                message: `✅ Asset info retrieved: ${info.name}`,
-                data: info
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+                if (assetInfo.meta) {
+                    info.meta = {
+                        ver: assetInfo.meta.ver,
+                        importer: assetInfo.meta.importer
+                    };
+                }
+
+                resolve({
+                    success: true,
+                    message: `✅ Asset info retrieved: ${info.name}`,
+                    data: info
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async getAssets(type: string = 'all', folder: string = 'db://assets'): Promise<ToolResponse> {
-        try {
-            let patterns: string[] = [];
+        return new Promise(async (resolve) => {
+            try {
+                let patterns: string[] = [];
 
-            // 决定搜索范围
-            if (folder === 'all') {
-                // 搜索用户资源和内置资源
-                patterns = ['db://assets/**/*', 'db://internal/**/*'];
-            } else if (folder === 'db://internal') {
-                // 只搜索内置资源
-                patterns = ['db://internal/**/*'];
-            } else if (folder === 'db://assets') {
-                // 只搜索用户资源
-                patterns = ['db://assets/**/*'];
-            } else {
-                // 指定文件夹
-                patterns = [`${folder}/**/*`];
+                // 决定搜索范围
+                if (folder === 'all') {
+                    // 搜索用户资源和内置资源
+                    patterns = ['db://assets/**/*', 'db://internal/**/*'];
+                } else if (folder === 'db://internal') {
+                    // 只搜索内置资源
+                    patterns = ['db://internal/**/*'];
+                } else if (folder === 'db://assets') {
+                    // 只搜索用户资源
+                    patterns = ['db://assets/**/*'];
+                } else {
+                    // 指定文件夹
+                    patterns = [`${folder}/**/*`];
+                }
+
+                // 如果指定了类型，添加扩展名过滤
+                if (type !== 'all') {
+                    const typeExtensions: Record<string, string> = {
+                        'scene': '.scene',
+                        'prefab': '.prefab',
+                        'script': '.{ts,js}',
+                        'texture': '.{png,jpg,jpeg,gif,tga,bmp,psd}',
+                        'material': '.mtl',
+                        'mesh': '.{fbx,obj,dae}',
+                        'audio': '.{mp3,ogg,wav,m4a}',
+                        'animation': '.{anim,clip}',
+                        'effect': '.effect',
+                        'chunk': '.chunk'
+                    };
+
+                    const extension = typeExtensions[type];
+                    if (extension) {
+                        patterns = patterns.map(pattern => pattern.replace('/**/*', `/**/*${extension}`));
+                    }
+                }
+
+                // 并行查询所有模式
+                const allResults = await Promise.all(
+                    patterns.map(pattern =>
+                        Editor.Message.request('asset-db', 'query-assets', { pattern: pattern })
+                            .catch(() => [])
+                    )
+                );
+
+                // 合并结果并去重
+                const combinedResults = allResults.flat();
+                const uniqueAssets = new Map();
+
+                combinedResults.forEach(asset => {
+                    if (asset && asset.uuid && !uniqueAssets.has(asset.uuid)) {
+                        uniqueAssets.set(asset.uuid, {
+                            name: asset.name,
+                            uuid: asset.uuid,
+                            path: asset.url,
+                            type: asset.type,
+                            size: (asset as any).size || 0,
+                            isDirectory: (asset as any).isDirectory || false,
+                            isBuiltIn: asset.url.startsWith('db://internal')
+                        });
+                    }
+                });
+
+                const assets = Array.from(uniqueAssets.values());
+
+                // 按类型分组统计
+                const userAssets = assets.filter(a => !a.isBuiltIn);
+                const builtInAssets = assets.filter(a => a.isBuiltIn);
+
+                resolve({
+                    success: true,
+                    message: `✅ Found ${assets.length} assets (${userAssets.length} user + ${builtInAssets.length} built-in) of type '${type}'`,
+                    data: {
+                        type: type,
+                        folder: folder,
+                        count: assets.length,
+                        userCount: userAssets.length,
+                        builtInCount: builtInAssets.length,
+                        assets: assets
+                    }
+                });
+            } catch (err: any) {
+                resolve({ success: false, error: err.message });
             }
-
-            // 如果指定了类型，添加扩展名过滤
-            if (type !== 'all') {
-                const typeExtensions: Record<string, string> = {
-                    'scene': '.scene',
-                    'prefab': '.prefab',
-                    'script': '.{ts,js}',
-                    'texture': '.{png,jpg,jpeg,gif,tga,bmp,psd}',
-                    'material': '.mtl',
-                    'mesh': '.{fbx,obj,dae}',
-                    'audio': '.{mp3,ogg,wav,m4a}',
-                    'animation': '.{anim,clip}',
-                    'effect': '.effect',
-                    'chunk': '.chunk'
-                };
-
-                const extension = typeExtensions[type];
-                if (extension) {
-                    patterns = patterns.map(pattern => pattern.replace('/**/*', `/**/*${extension}`));
-                }
-            }
-
-            console.log(`[DEBUG] Searching assets with patterns:`, patterns);
-
-            // 并行查询所有模式
-            const allResults = await Promise.all(
-                patterns.map(pattern =>
-                    Editor.Message.request('asset-db', 'query-assets', { pattern: pattern })
-                        .catch((err: any) => {
-                            console.log(`[DEBUG] Pattern ${pattern} failed:`, err);
-                            return [];
-                        })
-                )
-            );
-
-            // 合并结果并去重
-            const combinedResults = allResults.flat();
-            const uniqueAssets = new Map();
-
-            combinedResults.forEach(asset => {
-                if (asset && asset.uuid && !uniqueAssets.has(asset.uuid)) {
-                    uniqueAssets.set(asset.uuid, {
-                        name: asset.name,
-                        uuid: asset.uuid,
-                        path: asset.url,
-                        type: asset.type,
-                        size: (asset as any).size || 0,
-                        isDirectory: (asset as any).isDirectory || false,
-                        isBuiltIn: asset.url.startsWith('db://internal')
-                    });
-                }
-            });
-
-            const assets = Array.from(uniqueAssets.values());
-
-            // 按类型分组统计
-            const userAssets = assets.filter(a => !a.isBuiltIn);
-            const builtInAssets = assets.filter(a => a.isBuiltIn);
-
-            return {
-                success: true,
-                message: `✅ Found ${assets.length} assets (${userAssets.length} user + ${builtInAssets.length} built-in) of type '${type}'`,
-                data: {
-                    type: type,
-                    folder: folder,
-                    count: assets.length,
-                    userCount: userAssets.length,
-                    builtInCount: builtInAssets.length,
-                    assets: assets
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        });
     }
 
     private async createAsset(url: string, content: string | null = null, overwrite: boolean = false): Promise<ToolResponse> {
-        const options = {
-            overwrite: overwrite,
-            rename: !overwrite
-        };
-
-        try {
-            const result: any = await Editor.Message.request('asset-db', 'create-asset', url, content, options);
-            const assetType = content === null ? 'Folder' : 'File';
-            return {
-                success: true,
-                message: `✅ ${assetType} created successfully`,
-                data: {
-                    uuid: result?.uuid,
-                    url: result?.url || url,
-                    type: assetType.toLowerCase()
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
+        // Auto-fill valid content for known asset types when content is empty
+        if (content !== null && (!content || content.trim() === '')) {
+            if (url.endsWith('.anim')) {
+                const clipName = (url.split('/').pop() || 'animation').replace(/\.anim$/, '');
+                content = JSON.stringify([
+                    { __type__: 'cc.AnimationClip', _name: clipName, _objFlags: 0, __editorExtras__: { embeddedPlayerGroups: [] }, _native: '', sample: 30, speed: 1, wrapMode: 1, enableTrsBlending: false, _duration: 1, _hash: Date.now() % 2147483647, _tracks: [], _exoticAnimation: null, _events: [], _embeddedPlayers: [], _additiveSettings: { __id__: 1 }, _auxiliaryCurveEntries: [] },
+                    { __type__: 'cc.AnimationClipAdditiveSettings', enabled: false, refClip: null },
+                ]);
+            }
         }
+
+        return new Promise((resolve) => {
+            const options = {
+                overwrite: overwrite,
+                rename: !overwrite
+            };
+
+            Editor.Message.request('asset-db', 'create-asset', url, content, options).then((result: any) => {
+                const assetType = content === null ? 'Folder' : 'File';
+                resolve({
+                    success: true,
+                    message: `✅ ${assetType} created successfully`,
+                    data: {
+                        uuid: result?.uuid,
+                        url: result?.url || url,
+                        type: assetType.toLowerCase()
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async copyAsset(source: string, target: string, overwrite: boolean = false): Promise<ToolResponse> {
-        const options = {
-            overwrite: overwrite,
-            rename: !overwrite
-        };
-
-        try {
-            const result: any = await Editor.Message.request('asset-db', 'copy-asset', source, target, options);
-            return {
-                success: true,
-                message: `✅ Asset copied successfully`,
-                data: {
-                    uuid: result?.uuid,
-                    source: source,
-                    target: result?.url || target
-                }
+        return new Promise((resolve) => {
+            const options = {
+                overwrite: overwrite,
+                rename: !overwrite
             };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+
+            Editor.Message.request('asset-db', 'copy-asset', source, target, options).then((result: any) => {
+                resolve({
+                    success: true,
+                    message: `✅ Asset copied successfully`,
+                    data: {
+                        uuid: result?.uuid,
+                        source: source,
+                        target: result?.url || target
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
-    private async moveAsset(source: string, target: string, overwrite: boolean = false): Promise<ToolResponse> {
-        const options = {
-            overwrite: overwrite,
-            rename: !overwrite
-        };
-
+    private async moveAsset(source: string, target: string, overwrite = false): Promise<ToolResponse> {
         try {
-            const result: any = await Editor.Message.request('asset-db', 'move-asset', source, target, options);
-            return {
-                success: true,
-                message: `✅ Asset moved successfully`,
-                data: {
-                    uuid: result?.uuid,
-                    source: source,
-                    target: result?.url || target
-                }
-            };
+            if (!source || !target || source === target) return { success: false, error: 'Specify different source and target assets.' };
+            const uuid = await Editor.Message.request('asset-db', 'query-uuid', source);
+            if (!uuid) return { success: false, error: 'Source asset not found.' };
+            const moved: unknown = await Editor.Message.request('asset-db', 'move-asset', source, target, { overwrite, rename: !overwrite });
+            if (moved === false) return { success: false, error: 'Creator rejected the asset move.' };
+            // Some Creator versions return null even on success. Follow the original UUID so a
+            // pre-existing destination or a no-op cannot be reported as a successful move.
+            const actual = await Editor.Message.request('asset-db', 'query-url', uuid);
+            if (!actual || actual === source || await Editor.Message.request('asset-db', 'query-uuid', actual) !== uuid) {
+                return { success: false, error: 'Could not verify the asset at its new location.' };
+            }
+            return { success: true, message: 'Asset moved successfully', data: { uuid, source, target: actual } };
         } catch (err: any) {
             return { success: false, error: err.message };
         }
     }
 
     private async deleteAsset(url: string): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('asset-db', 'delete-asset', url);
-            return {
-                success: true,
-                message: `✅ Asset deleted successfully`,
-                data: { url }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('asset-db', 'delete-asset', url).then(() => {
+                resolve({
+                    success: true,
+                    message: `✅ Asset deleted successfully`,
+                    data: { url }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async saveAsset(url: string, content: string): Promise<ToolResponse> {
-        try {
-            const result: any = await Editor.Message.request('asset-db', 'save-asset', url, content);
-            return {
-                success: true,
-                message: `✅ Asset saved successfully`,
-                data: {
-                    uuid: result?.uuid,
-                    url: result?.url || url
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('asset-db', 'save-asset', url, content).then((result: any) => {
+                resolve({
+                    success: true,
+                    message: `✅ Asset saved successfully`,
+                    data: {
+                        uuid: result?.uuid,
+                        url: result?.url || url
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async reimportAsset(url: string): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('asset-db', 'reimport-asset', url);
-            return {
-                success: true,
-                message: `✅ Asset reimported successfully`,
-                data: { url }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('asset-db', 'reimport-asset', url).then(() => {
+                resolve({
+                    success: true,
+                    message: `✅ Asset reimported successfully`,
+                    data: { url }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryAssetPath(url: string): Promise<ToolResponse> {
-        try {
-            const assetPath: string | null = await Editor.Message.request('asset-db', 'query-path', url);
-            if (assetPath) {
-                return {
-                    success: true,
-                    message: `✅ Asset path retrieved`,
-                    data: { url, path: assetPath }
-                };
-            } else {
-                return { success: false, error: 'Asset path not found' };
-            }
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('asset-db', 'query-path', url).then((path: string | null) => {
+                if (path) {
+                    resolve({
+                        success: true,
+                        message: `✅ Asset path retrieved`,
+                        data: { url, path }
+                    });
+                } else {
+                    resolve({ success: false, error: 'Asset path not found' });
+                }
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryAssetUuid(url: string): Promise<ToolResponse> {
-        try {
-            const uuid: string | null = await Editor.Message.request('asset-db', 'query-uuid', url);
-            if (uuid) {
-                return {
-                    success: true,
-                    message: `✅ Asset UUID retrieved`,
-                    data: { url, uuid }
-                };
-            } else {
-                return { success: false, error: 'Asset UUID not found' };
-            }
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('asset-db', 'query-uuid', url).then((uuid: string | null) => {
+                if (uuid) {
+                    resolve({
+                        success: true,
+                        message: `✅ Asset UUID retrieved`,
+                        data: { url, uuid }
+                    });
+                } else {
+                    resolve({ success: false, error: 'Asset UUID not found' });
+                }
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryAssetUrl(uuid: string): Promise<ToolResponse> {
-        try {
-            const url: string | null = await Editor.Message.request('asset-db', 'query-url', uuid);
-            if (url) {
-                return {
-                    success: true,
-                    message: `✅ Asset URL retrieved`,
-                    data: { uuid, url }
-                };
-            } else {
-                return { success: false, error: 'Asset URL not found' };
-            }
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('asset-db', 'query-url', uuid).then((url: string | null) => {
+                if (url) {
+                    resolve({
+                        success: true,
+                        message: `✅ Asset URL retrieved`,
+                        data: { uuid, url }
+                    });
+                } else {
+                    resolve({ success: false, error: 'Asset URL not found' });
+                }
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async findAssetByName(args: any): Promise<ToolResponse> {
         const { name, exactMatch = false, assetType = 'all', folder = 'db://assets', maxResults = 20 } = args;
 
-        try {
-            const allAssetsResponse = await this.getAssets(assetType, folder);
-            if (!allAssetsResponse.success || !allAssetsResponse.data) {
-                return {
-                    success: false,
-                    error: `Failed to get assets: ${allAssetsResponse.error}`
-                };
-            }
-
-            const allAssets = allAssetsResponse.data.assets as any[];
-            let matchedAssets: any[] = [];
-
-            for (const asset of allAssets) {
-                const assetName = asset.name;
-                let matches = false;
-
-                if (exactMatch) {
-                    matches = assetName === name;
-                } else {
-                    matches = assetName.toLowerCase().includes(name.toLowerCase());
+        return new Promise(async (resolve) => {
+            try {
+                const allAssetsResponse = await this.getAssets(assetType, folder);
+                if (!allAssetsResponse.success || !allAssetsResponse.data) {
+                    resolve({
+                        success: false,
+                        error: `Failed to get assets: ${allAssetsResponse.error}`
+                    });
+                    return;
                 }
 
-                if (matches) {
-                    try {
-                        const detailResponse = await this.getAssetInfo(asset.path);
-                        if (detailResponse.success) {
-                            matchedAssets.push({
-                                ...asset,
-                                details: detailResponse.data
-                            });
-                        } else {
-                            matchedAssets.push(asset);
-                        }
-                    } catch {
-                        matchedAssets.push(asset);
+                const allAssets = allAssetsResponse.data.assets as any[];
+                let matchedAssets: any[] = [];
+
+                for (const asset of allAssets) {
+                    const assetName = asset.name;
+                    let matches = false;
+
+                    if (exactMatch) {
+                        matches = assetName === name;
+                    } else {
+                        matches = assetName.toLowerCase().includes(name.toLowerCase());
                     }
 
-                    if (matchedAssets.length >= maxResults) {
-                        break;
-                    }
-                }
-            }
-
-            return {
-                success: true,
-                message: `✅ Found ${matchedAssets.length} assets matching '${name}'`,
-                data: {
-                    searchTerm: name,
-                    exactMatch,
-                    assetType,
-                    folder,
-                    totalFound: matchedAssets.length,
-                    maxResults,
-                    assets: matchedAssets
-                }
-            };
-
-        } catch (error: any) {
-            return {
-                success: false,
-                error: `Asset search failed: ${error.message}`
-            };
-        }
-    }
-    
-    private async getAssetDetails(assetPath: string, includeSubAssets: boolean = true): Promise<ToolResponse> {
-        try {
-            const assetInfoResponse = await this.getAssetInfo(assetPath);
-            if (!assetInfoResponse.success) {
-                return assetInfoResponse;
-            }
-
-            const assetInfo = assetInfoResponse.data;
-            const detailedInfo: any = {
-                ...assetInfo,
-                subAssets: []
-            };
-
-            if (includeSubAssets && assetInfo) {
-                if (assetInfo.type === 'cc.ImageAsset' || assetPath.match(/\.(png|jpg|jpeg|gif|tga|bmp|psd)$/i)) {
-                    const baseUuid = assetInfo.uuid;
-                    const possibleSubAssets = [
-                        { type: 'spriteFrame', uuid: `${baseUuid}@f9941`, suffix: '@f9941' },
-                        { type: 'texture', uuid: `${baseUuid}@6c48a`, suffix: '@6c48a' },
-                        { type: 'texture2D', uuid: `${baseUuid}@6c48a`, suffix: '@6c48a' }
-                    ];
-
-                    for (const subAsset of possibleSubAssets) {
+                    if (matches) {
                         try {
-                            const subAssetUrl = await Editor.Message.request('asset-db', 'query-url', subAsset.uuid);
-                            if (subAssetUrl) {
-                                detailedInfo.subAssets.push({
-                                    type: subAsset.type,
-                                    uuid: subAsset.uuid,
-                                    url: subAssetUrl,
-                                    suffix: subAsset.suffix
+                            const detailResponse = await this.getAssetInfo(asset.path);
+                            if (detailResponse.success) {
+                                matchedAssets.push({
+                                    ...asset,
+                                    details: detailResponse.data
                                 });
+                            } else {
+                                matchedAssets.push(asset);
                             }
                         } catch {
-                            // Sub-asset doesn't exist, skip it
+                            matchedAssets.push(asset);
+                        }
+
+                        if (matchedAssets.length >= maxResults) {
+                            break;
                         }
                     }
                 }
+
+                resolve({
+                    success: true,
+                    message: `✅ Found ${matchedAssets.length} assets matching '${name}'`,
+                    data: {
+                        searchTerm: name,
+                        exactMatch,
+                        assetType,
+                        folder,
+                        totalFound: matchedAssets.length,
+                        maxResults,
+                        assets: matchedAssets
+                    }
+                });
+
+            } catch (error: any) {
+                resolve({
+                    success: false,
+                    error: `Asset search failed: ${error.message}`
+                });
             }
+        });
+    }
 
-            return {
-                success: true,
-                message: `✅ Asset details retrieved. Found ${detailedInfo.subAssets.length} sub-assets`,
-                data: {
-                    assetPath,
-                    includeSubAssets,
-                    ...detailedInfo
+    private async getAssetDetails(assetPath: string, includeSubAssets: boolean = true): Promise<ToolResponse> {
+        return new Promise(async (resolve) => {
+            try {
+                const assetInfoResponse = await this.getAssetInfo(assetPath);
+                if (!assetInfoResponse.success) {
+                    resolve(assetInfoResponse);
+                    return;
                 }
-            };
 
-        } catch (error: any) {
-            return {
-                success: false,
-                error: `Failed to get asset details: ${error.message}`
-            };
-        }
+                const assetInfo = assetInfoResponse.data;
+                const detailedInfo: any = {
+                    ...assetInfo,
+                    subAssets: []
+                };
+
+                if (includeSubAssets && assetInfo) {
+                    if (assetInfo.type === 'cc.ImageAsset' || assetPath.match(/\.(png|jpg|jpeg|gif|tga|bmp|psd)$/i)) {
+                        const baseUuid = assetInfo.uuid;
+                        const possibleSubAssets = [
+                            { type: 'spriteFrame', uuid: `${baseUuid}@f9941`, suffix: '@f9941' },
+                            { type: 'texture', uuid: `${baseUuid}@6c48a`, suffix: '@6c48a' },
+                            { type: 'texture2D', uuid: `${baseUuid}@6c48a`, suffix: '@6c48a' }
+                        ];
+
+                        for (const subAsset of possibleSubAssets) {
+                            try {
+                                const subAssetUrl = await Editor.Message.request('asset-db', 'query-url', subAsset.uuid);
+                                if (subAssetUrl) {
+                                    detailedInfo.subAssets.push({
+                                        type: subAsset.type,
+                                        uuid: subAsset.uuid,
+                                        url: subAssetUrl,
+                                        suffix: subAsset.suffix
+                                    });
+                                }
+                            } catch {
+                                // Sub-asset doesn't exist, skip it
+                            }
+                        }
+                    }
+                }
+
+                resolve({
+                    success: true,
+                    message: `✅ Asset details retrieved. Found ${detailedInfo.subAssets.length} sub-assets`,
+                    data: {
+                        assetPath,
+                        includeSubAssets,
+                        ...detailedInfo
+                    }
+                });
+
+            } catch (error: any) {
+                resolve({
+                    success: false,
+                    error: `Failed to get asset details: ${error.message}`
+                });
+            }
+        });
     }
 }

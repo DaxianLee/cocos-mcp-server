@@ -1,5 +1,9 @@
-import { readFileSync } from 'fs-extra';
+import { readFileSync } from 'fs';
 import { join } from 'path';
+import { homedir } from 'os';
+
+const panelI18n = require(join(__dirname, '../../../static/panel-i18n'));
+panelI18n.configureStorage(() => join(homedir(), '.cocos-mcp'));
 
 module.exports = Editor.Panel.define({
     listeners: {
@@ -10,17 +14,17 @@ module.exports = Editor.Panel.define({
     style: readFileSync(join(__dirname, '../../../static/style/default/index.css'), 'utf-8'),
     $: {
         panelTitle: '#panelTitle',
+        brandImage: '#brandImage',
+        languageSelector: '#languageSelector',
         createConfigBtn: '#createConfigBtn',
         importConfigBtn: '#importConfigBtn',
         exportConfigBtn: '#exportConfigBtn',
         configSelector: '#configSelector',
-        applyConfigBtn: '#applyConfigBtn',
         editConfigBtn: '#editConfigBtn',
         deleteConfigBtn: '#deleteConfigBtn',
         toolsContainer: '#toolsContainer',
         selectAllBtn: '#selectAllBtn',
         deselectAllBtn: '#deselectAllBtn',
-        saveChangesBtn: '#saveChangesBtn',
         totalToolsCount: '#totalToolsCount',
         enabledToolsCount: '#enabledToolsCount',
         disabledToolsCount: '#disabledToolsCount',
@@ -39,6 +43,25 @@ module.exports = Editor.Panel.define({
         confirmImportBtn: '#confirmImportBtn'
     },
     methods: {
+        t(this: any, key: string, ...args: any[]): string {
+            return panelI18n.translate(this.language || 'en', key, ...args);
+        },
+        translateUI(this: any) {
+            const scope = this.$.panelTitle.closest('.profiles-app');
+            scope.querySelectorAll('[data-i18n]').forEach((element: any) => {
+                element.textContent = this.t(element.dataset.i18n);
+            });
+            scope.querySelectorAll('[data-i18n-placeholder]').forEach((element: any) => {
+                element.placeholder = this.t(element.dataset.i18nPlaceholder);
+            });
+            const direction = this.language === 'ar' ? 'rtl' : 'ltr';
+            this.$.panelTitle.closest('.profiles-app').dir = direction;
+            this.$.configModal.dir = direction;
+            this.$.importModal.dir = direction;
+            this.$.languageSelector.value = this.language;
+            this.$.modalTitle.textContent = this.t(this.editingConfig ? 'edit_config' : 'create_config');
+        },
+
         async loadToolManagerState(this: any) {
             try {
                 this.toolManagerState = await Editor.Message.request('cocos-mcp-server', 'getToolManagerState');
@@ -48,7 +71,7 @@ module.exports = Editor.Panel.define({
                 this.updateUI();
             } catch (error) {
                 console.error('Failed to load tool manager state:', error);
-                this.showError('加载工具管理器状态失败');
+                this.showError(this.t('tool_manager') + ': ' + this.t('config_operation_failed'));
             }
         },
 
@@ -61,12 +84,17 @@ module.exports = Editor.Panel.define({
 
         updateConfigSelector(this: any) {
             const selector = this.$.configSelector;
-            selector.innerHTML = '<option value="">选择配置...</option>';
-            
+            selector.innerHTML = '';
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.disabled = true;
+            placeholder.textContent = this.t('select_config_first');
+            selector.appendChild(placeholder);
+
             this.configurations.forEach((config: any) => {
                 const option = document.createElement('option');
                 option.value = config.id;
-                option.textContent = config.name;
+                option.textContent = config.name === '默认配置' && config.description === '自动创建的默认工具配置' ? this.t('default_configuration') : config.name;
                 if (this.currentConfiguration && config.id === this.currentConfiguration.id) {
                     option.selected = true;
                 }
@@ -76,12 +104,12 @@ module.exports = Editor.Panel.define({
 
         updateToolsDisplay(this: any) {
             const container = this.$.toolsContainer;
-            
+
             if (!this.currentConfiguration) {
                 container.innerHTML = `
                     <div class="empty-state">
-                        <h3>没有选择配置</h3>
-                        <p>请先选择一个配置或创建新配置</p>
+                        <h3>${this.t('no_config_selected')}</h3>
+                        <p>${this.t('select_config_first')}</p>
                     </div>
                 `;
                 return;
@@ -96,21 +124,21 @@ module.exports = Editor.Panel.define({
             });
 
             container.innerHTML = '';
-            
+
             Object.entries(toolsByCategory).forEach(([category, tools]: [string, any]) => {
                 const categoryDiv = document.createElement('div');
                 categoryDiv.className = 'tool-category';
-                
+
                 const enabledCount = tools.filter((t: any) => t.enabled).length;
                 const totalCount = tools.length;
-                
+
                 categoryDiv.innerHTML = `
                     <div class="category-header">
                         <div class="category-name">${this.getCategoryDisplayName(category)}</div>
                         <div class="category-toggle">
                             <span>${enabledCount}/${totalCount}</span>
-                            <input type="checkbox" class="checkbox category-checkbox" 
-                                   data-category="${category}" 
+                            <input type="checkbox" class="checkbox category-checkbox"
+                                   data-category="${category}"
                                    ${enabledCount === totalCount ? 'checked' : ''}>
                         </div>
                     </div>
@@ -118,20 +146,27 @@ module.exports = Editor.Panel.define({
                         ${tools.map((tool: any) => `
                             <div class="tool-item">
                                 <div class="tool-info">
-                                    <div class="tool-name">${tool.name}</div>
-                                    <div class="tool-description">${tool.description}</div>
+                                    <details><summary class="tool-name">cocos_${tool.name}</summary>
+                                        <div class="tool-description"></div>
+                                    </details>
                                 </div>
                                 <div class="tool-toggle">
-                                    <input type="checkbox" class="checkbox tool-checkbox" 
-                                           data-category="${tool.category}" 
-                                           data-name="${tool.name}" 
+                                    <input type="checkbox" class="checkbox tool-checkbox"
+                                           data-category="${tool.category}"
+                                           data-name="${tool.name}"
                                            ${tool.enabled ? 'checked' : ''}>
                                 </div>
                             </div>
                         `).join('')}
                     </div>
                 `;
-                
+
+                categoryDiv.querySelectorAll('.tool-description').forEach((el, i) => {
+                    el.textContent = tools[i].description;
+                });
+                categoryDiv.querySelectorAll('.tool-checkbox').forEach((el, i) => {
+                    el.setAttribute('aria-label', 'cocos_' + tools[i].name);
+                });
                 container.appendChild(categoryDiv);
             });
 
@@ -139,7 +174,7 @@ module.exports = Editor.Panel.define({
         },
 
         bindToolEvents(this: any) {
-            document.querySelectorAll('.category-checkbox').forEach((checkbox: any) => {
+            this.$.toolsContainer.querySelectorAll('.category-checkbox').forEach((checkbox: any) => {
                 checkbox.addEventListener('change', (e: any) => {
                     const category = e.target.dataset.category;
                     const checked = e.target.checked;
@@ -147,7 +182,7 @@ module.exports = Editor.Panel.define({
                 });
             });
 
-            document.querySelectorAll('.tool-checkbox').forEach((checkbox: any) => {
+            this.$.toolsContainer.querySelectorAll('.tool-checkbox').forEach((checkbox: any) => {
                 checkbox.addEventListener('change', (e: any) => {
                     const category = e.target.dataset.category;
                     const name = e.target.dataset.name;
@@ -177,20 +212,20 @@ module.exports = Editor.Panel.define({
                     tool.enabled = enabled;
                 });
                 console.log(`Updated local category state: ${category} = ${enabled}`);
-                
+
                 // 立即更新UI
                 this.updateStatusBar();
                 this.updateCategoryCounts();
                 this.updateToolCheckboxes(category, enabled);
 
                 // 然后发送到后端
-                await Editor.Message.request('cocos-mcp-server', 'updateToolStatusBatch', 
-                    this.currentConfiguration.id, updates);
-                
+                await Editor.Message.request('cocos-mcp-server', 'updateToolStatusBatch',
+                    updates);
+
             } catch (error) {
                 console.error('Failed to toggle category tools:', error);
-                this.showError('切换类别工具失败');
-                
+                this.showError(this.t('tool_management') + ': ' + this.t('config_operation_failed'));
+
                 // 如果后端更新失败，回滚本地状态
                 categoryTools.forEach((tool: any) => {
                     tool.enabled = !enabled;
@@ -205,10 +240,9 @@ module.exports = Editor.Panel.define({
             if (!this.currentConfiguration) return;
 
             console.log(`Updating tool status: ${category}.${name} = ${enabled}`);
-            console.log(`Current config ID: ${this.currentConfiguration.id}`);
 
             // 先更新本地状态
-            const tool = this.currentConfiguration.tools.find((t: any) => 
+            const tool = this.currentConfiguration.tools.find((t: any) =>
                 t.category === category && t.name === name);
             if (!tool) {
                 console.error(`Tool not found: ${category}.${name}`);
@@ -218,21 +252,19 @@ module.exports = Editor.Panel.define({
             try {
                 tool.enabled = enabled;
                 console.log(`Updated local tool state: ${tool.name} = ${tool.enabled}`);
-                
+
                 // 立即更新UI（只更新统计信息，不重新渲染工具列表）
                 this.updateStatusBar();
                 this.updateCategoryCounts();
 
                 // 然后发送到后端
-                console.log(`Sending to backend: configId=${this.currentConfiguration.id}, category=${category}, name=${name}, enabled=${enabled}`);
-                const result = await Editor.Message.request('cocos-mcp-server', 'updateToolStatus', 
-                    this.currentConfiguration.id, category, name, enabled);
-                console.log('Backend response:', result);
-                
+                await Editor.Message.request('cocos-mcp-server', 'updateToolStatus',
+                    category, name, enabled);
+
             } catch (error) {
                 console.error('Failed to update tool status:', error);
-                this.showError('更新工具状态失败');
-                
+                this.showError(this.t('tool_management') + ': ' + this.t('config_operation_failed'));
+
                 // 如果后端更新失败，回滚本地状态
                 tool.enabled = !enabled;
                 this.updateStatusBar();
@@ -263,18 +295,18 @@ module.exports = Editor.Panel.define({
             if (!this.currentConfiguration) return;
 
             // 更新每个类别的计数显示
-            document.querySelectorAll('.category-checkbox').forEach((checkbox: any) => {
+            this.$.toolsContainer.querySelectorAll('.category-checkbox').forEach((checkbox: any) => {
                 const category = checkbox.dataset.category;
                 const categoryTools = this.currentConfiguration.tools.filter((t: any) => t.category === category);
                 const enabledCount = categoryTools.filter((t: any) => t.enabled).length;
                 const totalCount = categoryTools.length;
-                
+
                 // 更新计数显示
                 const countSpan = checkbox.parentElement.querySelector('span');
                 if (countSpan) {
                     countSpan.textContent = `${enabledCount}/${totalCount}`;
                 }
-                
+
                 // 更新类别复选框状态
                 checkbox.checked = enabledCount === totalCount;
             });
@@ -282,7 +314,7 @@ module.exports = Editor.Panel.define({
 
         updateToolCheckboxes(this: any, category: string, enabled: boolean) {
             // 更新特定类别的所有工具复选框
-            document.querySelectorAll(`.tool-checkbox[data-category="${category}"]`).forEach((checkbox: any) => {
+            this.$.toolsContainer.querySelectorAll(`.tool-checkbox[data-category="${category}"]`).forEach((checkbox: any) => {
                 checkbox.checked = enabled;
             });
         },
@@ -290,14 +322,13 @@ module.exports = Editor.Panel.define({
         updateButtons(this: any) {
             const hasCurrentConfig = !!this.currentConfiguration;
             this.$.editConfigBtn.disabled = !hasCurrentConfig;
-            this.$.deleteConfigBtn.disabled = !hasCurrentConfig;
+            this.$.deleteConfigBtn.disabled = !hasCurrentConfig || this.configurations.length < 2;
             this.$.exportConfigBtn.disabled = !hasCurrentConfig;
-            this.$.applyConfigBtn.disabled = !hasCurrentConfig;
         },
 
         async createConfiguration(this: any) {
             this.editingConfig = null;
-            this.$.modalTitle.textContent = '新建配置';
+            this.$.modalTitle.textContent = this.t('create_config');
             this.$.configName.value = '';
             this.$.configDescription.value = '';
             this.showModal('configModal');
@@ -307,7 +338,7 @@ module.exports = Editor.Panel.define({
             if (!this.currentConfiguration) return;
 
             this.editingConfig = this.currentConfiguration;
-            this.$.modalTitle.textContent = '编辑配置';
+            this.$.modalTitle.textContent = this.t('edit_config');
             this.$.configName.value = this.currentConfiguration.name;
             this.$.configDescription.value = this.currentConfiguration.description || '';
             this.showModal('configModal');
@@ -318,41 +349,44 @@ module.exports = Editor.Panel.define({
             const description = this.$.configDescription.value.trim();
 
             if (!name) {
-                this.showError('配置名称不能为空');
+                this.showError(this.t('config_name') + ': ' + this.t('invalid_config_format'));
                 return;
             }
 
             try {
                 if (this.editingConfig) {
-                    await Editor.Message.request('cocos-mcp-server', 'updateToolConfiguration', 
+                    await Editor.Message.request('cocos-mcp-server', 'updateToolConfiguration',
                         this.editingConfig.id, { name, description });
                 } else {
                     await Editor.Message.request('cocos-mcp-server', 'createToolConfiguration', name, description);
                 }
-                
+
                 this.hideModal('configModal');
                 await this.loadToolManagerState();
             } catch (error) {
                 console.error('Failed to save configuration:', error);
-                this.showError('保存配置失败');
+                this.showError(this.t('save_changes') + ': ' + this.t('config_operation_failed'));
             }
         },
 
         async deleteConfiguration(this: any) {
             if (!this.currentConfiguration) return;
 
-            const confirmed = await Editor.Dialog.warn('确认删除', {
-                detail: `确定要删除配置 "${this.currentConfiguration.name}" 吗？此操作不可撤销。`
+            const confirmed = await Editor.Dialog.warn(this.t('confirm_delete'), {
+                detail: this.t('delete_config_confirm', this.currentConfiguration.name),
+                buttons: [this.t('delete_config'), this.t('cancel')],
+                default: 1,
+                cancel: 1
             });
-            
-            if (confirmed) {
+
+            if (confirmed.response === 0) {
                 try {
-                    await Editor.Message.request('cocos-mcp-server', 'deleteToolConfiguration', 
+                    await Editor.Message.request('cocos-mcp-server', 'deleteToolConfiguration',
                         this.currentConfiguration.id);
                     await this.loadToolManagerState();
                 } catch (error) {
                     console.error('Failed to delete configuration:', error);
-                    this.showError('删除配置失败');
+                    this.showError(this.t('delete_config') + ': ' + this.t('config_operation_failed'));
                 }
             }
         },
@@ -366,7 +400,7 @@ module.exports = Editor.Panel.define({
                 await this.loadToolManagerState();
             } catch (error) {
                 console.error('Failed to apply configuration:', error);
-                this.showError('应用配置失败');
+                this.showError(this.t('apply_config') + ': ' + this.t('config_operation_failed'));
             }
         },
 
@@ -374,14 +408,14 @@ module.exports = Editor.Panel.define({
             if (!this.currentConfiguration) return;
 
             try {
-                const result = await Editor.Message.request('cocos-mcp-server', 'exportToolConfiguration', 
+                const result = await Editor.Message.request('cocos-mcp-server', 'exportToolConfiguration',
                     this.currentConfiguration.id);
-                
-                Editor.Clipboard.write('text', result.configJson);
-                Editor.Dialog.info('导出成功', { detail: '配置已复制到剪贴板' });
+
+                await navigator.clipboard.writeText(result.configJson);
+                Editor.Dialog.info(this.t('export_config'), { detail: this.t('config_exported') });
             } catch (error) {
                 console.error('Failed to export configuration:', error);
-                this.showError('导出配置失败');
+                this.showError(this.t('export_config') + ': ' + this.t('config_operation_failed'));
             }
         },
 
@@ -393,7 +427,7 @@ module.exports = Editor.Panel.define({
         async confirmImport(this: any) {
             const configJson = this.$.importConfigJson.value.trim();
             if (!configJson) {
-                this.showError('请输入配置JSON');
+                this.showError(this.t('import_config'));
                 return;
             }
 
@@ -401,10 +435,10 @@ module.exports = Editor.Panel.define({
                 await Editor.Message.request('cocos-mcp-server', 'importToolConfiguration', configJson);
                 this.hideModal('importModal');
                 await this.loadToolManagerState();
-                Editor.Dialog.info('导入成功', { detail: '配置已成功导入' });
+                Editor.Dialog.info(this.t('import_config'), { detail: this.t('config_imported') });
             } catch (error) {
                 console.error('Failed to import configuration:', error);
-                this.showError('导入配置失败');
+                this.showError(this.t('import_config') + ': ' + this.t('config_operation_failed'));
             }
         },
 
@@ -425,19 +459,19 @@ module.exports = Editor.Panel.define({
                     tool.enabled = true;
                 });
                 console.log('Updated local state: all tools enabled');
-                
+
                 // 立即更新UI
                 this.updateStatusBar();
                 this.updateToolsDisplay();
 
                 // 然后发送到后端
-                await Editor.Message.request('cocos-mcp-server', 'updateToolStatusBatch', 
-                    this.currentConfiguration.id, updates);
-                
+                await Editor.Message.request('cocos-mcp-server', 'updateToolStatusBatch',
+                    updates);
+
             } catch (error) {
                 console.error('Failed to select all tools:', error);
-                this.showError('全选工具失败');
-                
+                this.showError(this.t('select_all') + ': ' + this.t('config_operation_failed'));
+
                 // 如果后端更新失败，回滚本地状态
                 this.currentConfiguration.tools.forEach((tool: any) => {
                     tool.enabled = false;
@@ -464,19 +498,19 @@ module.exports = Editor.Panel.define({
                     tool.enabled = false;
                 });
                 console.log('Updated local state: all tools disabled');
-                
+
                 // 立即更新UI
                 this.updateStatusBar();
                 this.updateToolsDisplay();
 
                 // 然后发送到后端
-                await Editor.Message.request('cocos-mcp-server', 'updateToolStatusBatch', 
-                    this.currentConfiguration.id, updates);
-                
+                await Editor.Message.request('cocos-mcp-server', 'updateToolStatusBatch',
+                    updates);
+
             } catch (error) {
                 console.error('Failed to deselect all tools:', error);
-                this.showError('取消全选工具失败');
-                
+                this.showError(this.t('deselect_all') + ': ' + this.t('config_operation_failed'));
+
                 // 如果后端更新失败，回滚本地状态
                 this.currentConfiguration.tools.forEach((tool: any) => {
                     tool.enabled = true;
@@ -487,26 +521,15 @@ module.exports = Editor.Panel.define({
         },
 
         getCategoryDisplayName(this: any, category: string): string {
-            const categoryNames: any = {
-                'scene': '场景工具',
-                'node': '节点工具',
-                'component': '组件工具',
-                'prefab': '预制体工具',
-                'project': '项目工具',
-                'debug': '调试工具',
-                'preferences': '偏好设置工具',
-                'server': '服务器工具',
-                'broadcast': '广播工具',
-                'sceneView': '场景视图工具',
-                'referenceImage': '参考图片工具',
-                'assetAdvanced': '高级资源工具',
-                'validation': '验证工具'
-            };
-            return categoryNames[category] || category;
+            const categoryKeys: Record<string, string> = {"scene": "scene_tools", "node": "node_tools", "component": "component_tools", "prefab": "prefab_tools", "project": "project_tools", "debug": "debug_tools", "preferences": "preferences_tools", "server": "server_tools", "broadcast": "broadcast_tools", "sceneAdvanced": "scene_advanced_tools", "sceneView": "scene_view_tools", "referenceImage": "reference_image_tools", "assetAdvanced": "asset_advanced_tools", "validation": "validation_tools"};
+            if (category === 'cocos') return 'Cocos MCP';
+            return categoryKeys[category] ? this.t(categoryKeys[category]) : category;
         },
 
         showModal(this: any, modalId: string) {
-            this.$[modalId].style.display = 'block';
+            const modal = this.$[modalId];
+            modal.style.display = 'grid';
+            modal.querySelector('input, textarea')?.focus();
         },
 
         hideModal(this: any, modalId: string) {
@@ -514,42 +537,24 @@ module.exports = Editor.Panel.define({
         },
 
         showError(this: any, message: string) {
-            Editor.Dialog.error('错误', { detail: message });
-        },
-
-        async saveChanges(this: any) {
-            if (!this.currentConfiguration) {
-                this.showError('没有选择配置');
-                return;
-            }
-
-            try {
-                // 确保当前配置已保存到后端
-                await Editor.Message.request('cocos-mcp-server', 'updateToolConfiguration', 
-                    this.currentConfiguration.id, {
-                        name: this.currentConfiguration.name,
-                        description: this.currentConfiguration.description,
-                        tools: this.currentConfiguration.tools
-                    });
-                
-                Editor.Dialog.info('保存成功', { detail: '配置更改已保存' });
-            } catch (error) {
-                console.error('Failed to save changes:', error);
-                this.showError('保存更改失败');
-            }
+            Editor.Dialog.error(this.t('config_operation_failed'), { detail: message });
         },
 
         bindEvents(this: any) {
+            for (const modalId of ['configModal', 'importModal']) {
+                this.$[modalId].addEventListener('keydown', (e: KeyboardEvent) => {
+                    if (e.key === 'Escape') this.hideModal(modalId);
+                });
+            }
+            this.$.languageSelector.addEventListener('change', (event: any) => panelI18n.setLanguage(event.target.value));
             this.$.createConfigBtn.addEventListener('click', this.createConfiguration.bind(this));
             this.$.editConfigBtn.addEventListener('click', this.editConfiguration.bind(this));
             this.$.deleteConfigBtn.addEventListener('click', this.deleteConfiguration.bind(this));
-            this.$.applyConfigBtn.addEventListener('click', this.applyConfiguration.bind(this));
             this.$.exportConfigBtn.addEventListener('click', this.exportConfiguration.bind(this));
             this.$.importConfigBtn.addEventListener('click', this.importConfiguration.bind(this));
 
             this.$.selectAllBtn.addEventListener('click', this.selectAllTools.bind(this));
             this.$.deselectAllBtn.addEventListener('click', this.deselectAllTools.bind(this));
-            this.$.saveChangesBtn.addEventListener('click', this.saveChanges.bind(this));
 
             this.$.closeModal.addEventListener('click', () => this.hideModal('configModal'));
             this.$.cancelConfigBtn.addEventListener('click', () => this.hideModal('configModal'));
@@ -572,6 +577,22 @@ module.exports = Editor.Panel.define({
         (this as any).availableTools = [];
         (this as any).editingConfig = null;
 
+        const panel = this as any;
+        panel.$.brandImage.src = require(join(__dirname, '../../../static/brand-icon'));
+        const editorLanguage = String((Editor as any).I18n?.language || 'en').toLowerCase();
+        panel.language = panelI18n.getLanguage(editorLanguage.startsWith('zh') ? 'zh' : 'en');
+        for (const language of ['zh', 'zh-TW', 'en', 'ja', 'ko', 'vi', 'th', 'id', 'ms', 'fil', 'hi', 'fr', 'de', 'es', 'it', 'pt', 'pl', 'ru', 'tr', 'ar']) {
+            const option = document.createElement('option');
+            option.value = language;
+            option.textContent = panelI18n.messages[language].language_switch;
+            panel.$.languageSelector.appendChild(option);
+        }
+        panel.translateUI();
+        panel.unsubscribeLanguage = panelI18n.subscribe((language: string) => {
+            panel.language = language;
+            panel.translateUI();
+            panel.updateUI();
+        });
         (this as any).bindEvents();
         (this as any).loadToolManagerState();
     },
@@ -579,6 +600,6 @@ module.exports = Editor.Panel.define({
         // 清理工作
     },
     close() {
-        // 面板关闭清理
+        (this as any).unsubscribeLanguage?.();
     }
-} as any); 
+} as any);

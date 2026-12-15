@@ -1,0 +1,72 @@
+{
+  "description": "Terrain component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "effectAsset": {
+      "type": "cc.EffectAsset",
+      "description": "Terrain effect asset",
+      "default": null
+    },
+    "receiveShadow": {
+      "type": "Boolean",
+      "description": "Receive shadow",
+      "default": false
+    },
+    "useNormalMap": {
+      "type": "Boolean",
+      "description": "Use normal map",
+      "default": false
+    },
+    "usePBR": {
+      "type": "Boolean",
+      "description": "Use pbr material",
+      "default": false
+    },
+    "lodEnable": {
+      "type": "Boolean",
+      "description": "Enable lod",
+      "default": false
+    },
+    "LodBias": {
+      "type": "Float",
+      "description": "Lod bias",
+      "default": 0
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "build",
+    "rebuild",
+    "importHeightField",
+    "exportHeightField",
+    "exportAsset",
+    "exportLayerListToAsset",
+    "getEffectAsset",
+    "onRestore",
+    "onUpdateFromCamera",
+    "addLayer",
+    "setLayer",
+    "removeLayer",
+    "getLayer",
+    "getPosition",
+    "getHeightField",
+    "setHeight",
+    "getHeight",
+    "getHeightClamp",
+    "getHeightAt",
+    "getNormal",
+    "getNormalAt",
+    "setWeight",
+    "getWeight",
+    "getWeightAt",
+    "getMaxWeightLayerAt",
+    "getBlockLayers",
+    "getBlockLayer",
+    "setBlockLayer",
+    "getBlock",
+    "getBlocks",
+    "rayCheck"
+  ]
+}

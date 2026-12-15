@@ -1,0 +1,56 @@
+{
+  "description": "MeshCollider component (extends Collider)",
+  "inherits": "Collider",
+  "properties": {
+    "mesh": {
+      "type": "cc.Mesh",
+      "description": "Gets or sets the mesh assets referenced by this collider.",
+      "default": null
+    },
+    "convex": {
+      "type": "Boolean",
+      "description": "Gets or sets whether the collider replaces the mesh with a convex shape.",
+      "default": false
+    },
+    "sharedMaterial": {
+      "type": "cc.PhysicsMaterial",
+      "description": "Gets or sets the physical material for this collider.",
+      "default": null
+    },
+    "material": {
+      "type": "cc.PhysicsMaterial",
+      "description": "Gets or sets the physics material for this collider, which in Shared state will generate a new instance."
+    },
+    "isTrigger": {
+      "type": "Boolean",
+      "description": "Gets or sets the collider is trigger, this will be always trigger if using builtin.",
+      "default": false
+    },
+    "center": {
+      "type": "cc.Vec3",
+      "description": "Gets or sets the center of the collider, in local space.",
+      "default": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "on",
+    "off",
+    "once",
+    "removeAll",
+    "getGroup",
+    "setGroup",
+    "addGroup",
+    "removeGroup",
+    "getMask",
+    "setMask",
+    "addMask",
+    "removeMask"
+  ]
+}

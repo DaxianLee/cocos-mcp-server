@@ -1,0 +1,148 @@
+{
+  "description": "Widget component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "target": {
+      "type": "cc.Node",
+      "description": "Specifies an alignment target that can only be one of the parent nodes of the current node. The default value is null, and when null, indicates the current parent.",
+      "default": null
+    },
+    "isAlignTop": {
+      "type": "Boolean",
+      "description": "Whether to align to the top.",
+      "default": false
+    },
+    "isAlignBottom": {
+      "type": "Boolean",
+      "description": "Whether to align to the bottom.",
+      "default": false
+    },
+    "isAlignLeft": {
+      "type": "Boolean",
+      "description": "Whether to align to the left.",
+      "default": false
+    },
+    "isAlignRight": {
+      "type": "Boolean",
+      "description": "Whether to align to the right.",
+      "default": false
+    },
+    "isAlignVerticalCenter": {
+      "type": "Boolean",
+      "description": "Whether to align vertically.",
+      "default": false
+    },
+    "isAlignHorizontalCenter": {
+      "type": "Boolean",
+      "description": "Whether to align horizontally.",
+      "default": false
+    },
+    "top": {
+      "type": "Float",
+      "description": "The margins between the top of this node and the top of parent node, the value can be negative, Only available in 'isAlignTop' open.",
+      "default": 0
+    },
+    "editorTop": {
+      "type": "Float",
+      "description": "editorTop",
+      "default": 0
+    },
+    "bottom": {
+      "type": "Float",
+      "description": "The margins between the bottom of this node and the bottom of parent node, the value can be negative, Only available in 'isAlignBottom' open.",
+      "default": 0
+    },
+    "editorBottom": {
+      "type": "Float",
+      "description": "editorBottom",
+      "default": 0
+    },
+    "left": {
+      "type": "Float",
+      "description": "The margins between the left of this node and the left of parent node, the value can be negative, Only available in 'isAlignLeft' open.",
+      "default": 0
+    },
+    "editorLeft": {
+      "type": "Float",
+      "description": "editorLeft",
+      "default": 0
+    },
+    "right": {
+      "type": "Float",
+      "description": "The margins between the right of this node and the right of parent node, the value can be negative, Only available in 'isAlignRight' open.",
+      "default": 0
+    },
+    "editorRight": {
+      "type": "Float",
+      "description": "editorRight",
+      "default": 0
+    },
+    "horizontalCenter": {
+      "type": "Float",
+      "description": "Horizontally aligns the midpoint offset value, the value can be negative, Only available in 'isAlignHorizontalCenter' open.",
+      "default": 0
+    },
+    "editorHorizontalCenter": {
+      "type": "Float",
+      "description": "editorHorizontalCenter",
+      "default": 0
+    },
+    "verticalCenter": {
+      "type": "Float",
+      "description": "Vertically aligns the midpoint offset value, the value can be negative, Only available in 'isAlignVerticalCenter' open.",
+      "default": 0
+    },
+    "editorVerticalCenter": {
+      "type": "Float",
+      "description": "editorVerticalCenter",
+      "default": 0
+    },
+    "isAbsoluteTop": {
+      "type": "Boolean",
+      "description": "If true, top is pixel margin, otherwise is percentage (0 - 1) margin relative to the parent's height.",
+      "default": true
+    },
+    "isAbsoluteBottom": {
+      "type": "Boolean",
+      "description": "If true, bottom is pixel margin, otherwise is percentage (0 - 1) margin relative to the parent's height.",
+      "default": true
+    },
+    "isAbsoluteLeft": {
+      "type": "Boolean",
+      "description": "If true, left is pixel margin, otherwise is percentage (0 - 1) margin relative to the parent's width.",
+      "default": true
+    },
+    "isAbsoluteRight": {
+      "type": "Boolean",
+      "description": "If true, right is pixel margin, otherwise is percentage (0 - 1) margin relative to the parent's width.",
+      "default": true
+    },
+    "isAbsoluteHorizontalCenter": {
+      "type": "Boolean",
+      "description": "If true, horizontalCenter is pixel margin, otherwise is percentage (0 - 1) margin.",
+      "default": true
+    },
+    "isAbsoluteVerticalCenter": {
+      "type": "Boolean",
+      "description": "If true, verticalCenter is pixel margin, otherwise is percentage (0 - 1) margin.",
+      "default": true
+    },
+    "alignMode": {
+      "type": "Enum",
+      "description": "Specifies the alignment mode of the Widget, which determines when the widget should refresh.",
+      "default": 2
+    },
+    "alignFlags": {
+      "type": "Float",
+      "description": "Align flags.",
+      "default": 0
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "updateAlignment",
+    "setDirty"
+  ]
+}

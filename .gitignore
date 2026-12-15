@@ -2,19 +2,23 @@
 node_modules/
 
 # Build output
+dist/**/*.js.map
+settings/
+.codex/
 
 build/
-build-secure/
+build-*/
 release/
-release-build/
-release-production/
-release-ultra-secure/
+release-*/
 releases/*.zip
+releases/*-SHA256SUMS.txt
 
-# Security files (sensitive)
-.license
-.license_*
+# Local credentials
+.license*
 *.license
+.npmrc
+*.p12
+*.pfx
 keys/
 *.key
 *.pem
@@ -66,7 +70,7 @@ temp/
 config.local.json
 settings.local.json
 .env
-.env.local
+.env.*
 
 # Test files
 *.test.js
@@ -84,5 +88,6 @@ dist/examples/
 
 # Backup files
 *.backup
+*.backup-*
 *.bak
 *.old

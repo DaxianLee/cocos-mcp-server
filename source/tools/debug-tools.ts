@@ -1,31 +1,12 @@
-import { ToolDefinition, ToolResponse, ToolExecutor, ConsoleMessage } from '../types';
+import { ToolDefinition, ToolResponse, ToolExecutor } from '../types';
 import * as fs from 'fs';
 import * as path from 'path';
+import { redactLog } from './cocos/utils/mcp-logger';
 
 declare const Editor: any;
 
 export class DebugTools implements ToolExecutor {
-    private consoleMessages: ConsoleMessage[] = [];
-    private maxMessages: number = 1000;
-
-    constructor() {
-        this.setupConsoleCapture();
-    }
-
-    private setupConsoleCapture(): void {
-        // Console capture setup - implementation depends on Editor API availability
-        console.log('Console capture setup initialized');
-    }
-
-    public addConsoleMessage(message: ConsoleMessage): void {
-        this.consoleMessages.push({
-            timestamp: new Date().toISOString(),
-            ...message
-        });
-        if (this.consoleMessages.length > this.maxMessages) {
-            this.consoleMessages.shift();
-        }
-    }
+    private clearedAt?: { inode: number; offset: number };
 
     getTools(): ToolDefinition[] {
         return [
@@ -136,6 +117,31 @@ export class DebugTools implements ToolExecutor {
                 return await this.handleDebugLogs(args);
             case 'debug_system':
                 return await this.handleDebugSystem(args);
+
+            // Backward compatibility
+            case 'get_console_logs':
+                return await this.getConsoleLogs(args.limit, args.filter);
+            case 'clear_console':
+                return await this.clearConsole();
+            case 'get_project_logs':
+                return await this.getProjectLogs(args.lines, args.filterKeyword, args.logLevel);
+            case 'get_log_file_info':
+                return await this.getLogFileInfo();
+            case 'search_project_logs':
+                return await this.searchProjectLogs(args.pattern, args.maxResults, args.contextLines);
+            case 'get_editor_info':
+                return await this.getEditorInfo();
+            case 'get_performance_stats':
+                return await this.getPerformanceStats();
+            case 'get_node_tree':
+                return { success: false, error: 'Node tree functionality moved to node-tools.ts. Use node_query with action "tree" instead.' };
+
+            // COMMENTED OUT - APIs don't exist
+            // case 'execute_script':
+            //     return { success: false, error: 'Script execution APIs not available in current Cocos Creator MCP implementation' };
+            // case 'validate_scene':
+            //     return { success: false, error: 'Scene validation APIs not available in current Cocos Creator MCP implementation' };
+
             default:
                 throw new Error(`Unknown tool: ${toolName}`);
         }
@@ -144,7 +150,7 @@ export class DebugTools implements ToolExecutor {
     // New integrated handlers
     private async handleDebugConsole(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'get_logs':
                 return await this.getConsoleLogs(args.limit, args.filter);
@@ -157,7 +163,7 @@ export class DebugTools implements ToolExecutor {
 
     private async handleDebugLogs(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'read':
                 return await this.getProjectLogs(args.lines, args.filterKeyword, args.logLevel);
@@ -172,7 +178,7 @@ export class DebugTools implements ToolExecutor {
 
     private async handleDebugSystem(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'editor_info':
                 return await this.getEditorInfo();
@@ -183,57 +189,71 @@ export class DebugTools implements ToolExecutor {
         }
     }
 
-    // Original implementation methods (preserved for backward compatibility)
+    // Read only when requested. Never patch the editor's global console.
     private async getConsoleLogs(limit: number = 100, filter: string = 'all'): Promise<ToolResponse> {
-        let logs = this.consoleMessages;
-        
-        if (filter !== 'all') {
-            logs = logs.filter(log => log.type === filter);
+        const file = this.findLogFilePath();
+        if (!file) return { success: true, data: { total: 0, returned: 0, logs: [] } };
+        try {
+            const { ino, size } = fs.statSync(file);
+            const cleared = this.clearedAt;
+            const offset = cleared && cleared.inode === ino && cleared.offset <= size ? cleared.offset : 0;
+            const start = Math.max(offset, size - 1024 * 1024);
+            const chunk = Buffer.alloc(size - start);
+            const fd = fs.openSync(file, 'r');
+            let bytes: number;
+            try { bytes = fs.readSync(fd, chunk, 0, chunk.length, start); }
+            finally { fs.closeSync(fd); }
+            const lines = redactLog(chunk.toString('utf8', 0, bytes)).split(/\r?\n/);
+            if (start > offset) lines.shift();
+            const logs = lines.filter(line => line.trim()).map(line => {
+                const level = line.match(/\b(ERROR|WARN(?:ING)?|INFO|LOG|DEBUG)\b/i)?.[1].toLowerCase();
+                const type = level === 'warning' ? 'warn' : level || 'log';
+                return { type, message: line };
+            }).filter(log => filter === 'all' || log.type === filter);
+            const recent = logs.slice(-Math.max(1, Math.min(1000, limit || 100)));
+            return { success: true, data: { total: logs.length, returned: recent.length, logs: recent } };
+        } catch {
+            return { success: false, error: 'Unable to read the current project log.' };
         }
-        
-        const recentLogs = logs.slice(-limit);
-        
-        return {
-            success: true,
-            message: `✅ Retrieved ${recentLogs.length} console logs`,
-            data: {
-                total: logs.length,
-                returned: recentLogs.length,
-                logs: recentLogs
-            }
-        };
     }
 
     private async clearConsole(): Promise<ToolResponse> {
-        this.consoleMessages = [];
-        
         try {
             Editor.Message.send('console', 'clear');
-            return {
-                success: true,
-                message: '✅ Console cleared successfully'
-            };
-        } catch (err: any) {
-            return {
-                success: false,
-                error: `Failed to clear console: ${err.message}`
-            };
+            const file = this.findLogFilePath();
+            if (file) {
+                const { ino, size } = fs.statSync(file);
+                this.clearedAt = { inode: ino, offset: size };
+            }
+            return { success: true, message: 'Console cleared.' };
+        } catch {
+            return { success: false, error: 'Could not clear the editor console.' };
         }
     }
 
+    private readProjectCreatorVersion(): string | null {
+        try {
+            const pkgPath = path.join(Editor.Project.path, 'package.json');
+            if (fs.existsSync(pkgPath)) {
+                const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+                return pkg?.creator?.version || null;
+            }
+        } catch {}
+        return null;
+    }
+
     private async getEditorInfo(): Promise<ToolResponse> {
+        const creatorVer = this.readProjectCreatorVersion();
         const info = {
             editor: {
-                version: Editor.versions?.editor || 'Unknown',
-                cocosVersion: Editor.versions?.cocos || 'Unknown',
+                version: Editor.App?.version || Editor.versions?.editor || creatorVer || 'Unknown',
+                cocosVersion: Editor.versions?.cocos || creatorVer || 'Unknown',
                 platform: process.platform,
                 arch: process.arch,
                 nodeVersion: process.version
             },
             project: {
                 name: Editor.Project.name,
-                path: Editor.Project.path,
-                uuid: Editor.Project.uuid
             },
             memory: process.memoryUsage(),
             uptime: process.uptime()
@@ -249,7 +269,7 @@ export class DebugTools implements ToolExecutor {
     private async getPerformanceStats(): Promise<ToolResponse> {
         try {
             const stats = await Editor.Message.request('scene', 'query-performance');
-            
+
             return {
                 success: true,
                 message: '✅ Performance statistics retrieved',
@@ -275,7 +295,7 @@ export class DebugTools implements ToolExecutor {
     private async getProjectLogs(lines: number = 100, filterKeyword?: string, logLevel: string = 'ALL'): Promise<ToolResponse> {
         try {
             const logFilePath = this.findLogFilePath();
-            
+
             if (!logFilePath) {
                 return {
                     success: false,
@@ -283,24 +303,24 @@ export class DebugTools implements ToolExecutor {
                 };
             }
 
-            const logContent = fs.readFileSync(logFilePath, 'utf8');
+            const logContent = redactLog(fs.readFileSync(logFilePath, 'utf8'));
             const logLines = logContent.split('\n').filter(line => line.trim() !== '');
-            
+
             const recentLines = logLines.slice(-lines);
             let filteredLines = recentLines;
-            
+
             if (logLevel !== 'ALL') {
-                filteredLines = filteredLines.filter(line => 
+                filteredLines = filteredLines.filter(line =>
                     line.includes(`[${logLevel}]`) || line.includes(logLevel.toLowerCase())
                 );
             }
-            
+
             if (filterKeyword) {
-                filteredLines = filteredLines.filter(line => 
+                filteredLines = filteredLines.filter(line =>
                     line.toLowerCase().includes(filterKeyword.toLowerCase())
                 );
             }
-            
+
             return {
                 success: true,
                 message: `✅ Retrieved ${filteredLines.length} log entries`,
@@ -311,13 +331,13 @@ export class DebugTools implements ToolExecutor {
                     logLevel: logLevel,
                     filterKeyword: filterKeyword || null,
                     logs: filteredLines,
-                    logFilePath: logFilePath
+                    logFilePath: 'temp/logs/project.log'
                 }
             };
-        } catch (error: any) {
+        } catch {
             return {
                 success: false,
-                error: `Failed to read project logs: ${error.message}`
+                error: 'Failed to read project logs.'
             };
         }
     }
@@ -325,7 +345,7 @@ export class DebugTools implements ToolExecutor {
     private async getLogFileInfo(): Promise<ToolResponse> {
         try {
             const logFilePath = this.findLogFilePath();
-            
+
             if (!logFilePath) {
                 return {
                     success: false,
@@ -334,14 +354,14 @@ export class DebugTools implements ToolExecutor {
             }
 
             const stats = fs.statSync(logFilePath);
-            const logContent = fs.readFileSync(logFilePath, 'utf8');
+            const logContent = redactLog(fs.readFileSync(logFilePath, 'utf8'));
             const lineCount = logContent.split('\n').filter(line => line.trim() !== '').length;
-            
+
             return {
                 success: true,
                 message: '✅ Log file information retrieved',
                 data: {
-                    filePath: logFilePath,
+                    filePath: 'temp/logs/project.log',
                     fileSize: stats.size,
                     fileSizeFormatted: this.formatFileSize(stats.size),
                     lastModified: stats.mtime.toISOString(),
@@ -350,10 +370,10 @@ export class DebugTools implements ToolExecutor {
                     accessible: true
                 }
             };
-        } catch (error: any) {
+        } catch {
             return {
                 success: false,
-                error: `Failed to get log file info: ${error.message}`
+                error: 'Failed to get log file info.'
             };
         }
     }
@@ -361,7 +381,7 @@ export class DebugTools implements ToolExecutor {
     private async searchProjectLogs(pattern: string, maxResults: number = 20, contextLines: number = 2): Promise<ToolResponse> {
         try {
             const logFilePath = this.findLogFilePath();
-            
+
             if (!logFilePath) {
                 return {
                     success: false,
@@ -369,25 +389,25 @@ export class DebugTools implements ToolExecutor {
                 };
             }
 
-            const logContent = fs.readFileSync(logFilePath, 'utf8');
+            const logContent = redactLog(fs.readFileSync(logFilePath, 'utf8'));
             const logLines = logContent.split('\n');
-            
+
             let regex: RegExp;
             try {
                 regex = new RegExp(pattern, 'gi');
             } catch {
                 regex = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
             }
-            
+
             const matches: any[] = [];
             let resultCount = 0;
-            
+
             for (let i = 0; i < logLines.length && resultCount < maxResults; i++) {
                 const line = logLines[i];
                 if (regex.test(line)) {
                     const contextStart = Math.max(0, i - contextLines);
                     const contextEnd = Math.min(logLines.length - 1, i + contextLines);
-                    
+
                     const contextLinesArray = [];
                     for (let j = contextStart; j <= contextEnd; j++) {
                         contextLinesArray.push({
@@ -396,18 +416,18 @@ export class DebugTools implements ToolExecutor {
                             isMatch: j === i
                         });
                     }
-                    
+
                     matches.push({
                         lineNumber: i + 1,
                         matchedLine: line,
                         context: contextLinesArray
                     });
-                    
+
                     resultCount++;
                     regex.lastIndex = 0;
                 }
             }
-            
+
             return {
                 success: true,
                 message: `✅ Found ${matches.length} matches for pattern "${pattern}"`,
@@ -416,46 +436,36 @@ export class DebugTools implements ToolExecutor {
                     totalMatches: matches.length,
                     maxResults: maxResults,
                     contextLines: contextLines,
-                    logFilePath: logFilePath,
+                    logFilePath: 'temp/logs/project.log',
                     matches: matches
                 }
             };
-        } catch (error: any) {
+        } catch {
             return {
                 success: false,
-                error: `Failed to search project logs: ${error.message}`
+                error: 'Failed to search project logs.'
             };
         }
     }
 
     // Helper methods
     private findLogFilePath(): string | null {
-        const possiblePaths = [
-            Editor.Project ? Editor.Project.path : null,
-            process.env.PROJECT_PATH || '', // Fallback for current project
-            process.cwd()
-        ].filter(p => p !== null);
-
-        for (const basePath of possiblePaths) {
-            const testPath = path.join(basePath as string, 'temp/logs/project.log');
-            if (fs.existsSync(testPath)) {
-                return testPath;
-            }
-        }
-        
-        return null;
+        const project = Editor.Project?.path;
+        if (!project) return null;
+        const file = path.join(project, 'temp', 'logs', 'project.log');
+        return fs.existsSync(file) ? file : null;
     }
 
     private formatFileSize(bytes: number): string {
         const units = ['B', 'KB', 'MB', 'GB'];
         let size = bytes;
         let unitIndex = 0;
-        
+
         while (size >= 1024 && unitIndex < units.length - 1) {
             size /= 1024;
             unitIndex++;
         }
-        
+
         return `${size.toFixed(2)} ${units[unitIndex]}`;
     }
 }

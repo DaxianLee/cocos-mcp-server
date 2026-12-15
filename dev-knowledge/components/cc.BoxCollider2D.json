@@ -1,0 +1,63 @@
+{
+  "description": "BoxCollider2D component (extends Collider2D)",
+  "inherits": "Collider2D",
+  "properties": {
+    "size": {
+      "type": "cc.Size",
+      "description": "Box size.",
+      "default": {
+        "width": 100,
+        "height": 100
+      }
+    },
+    "editing": {
+      "type": "Boolean",
+      "description": "editing",
+      "default": false
+    },
+    "tag": {
+      "type": "Float",
+      "description": "Tag. If a node has several collider components, you can judge which type of collider is collided according to the tag.",
+      "default": 0
+    },
+    "group": {
+      "type": "Float",
+      "description": "Gets or sets the group of the rigid body.",
+      "default": 1
+    },
+    "density": {
+      "type": "Float",
+      "description": "The density.",
+      "default": 1
+    },
+    "sensor": {
+      "type": "Boolean",
+      "description": "A sensor collider collects contact information but never generates a collision response",
+      "default": false
+    },
+    "friction": {
+      "type": "Float",
+      "description": "The friction coefficient, usually in the range [0,1].",
+      "default": 0.2
+    },
+    "restitution": {
+      "type": "Float",
+      "description": "The restitution (elasticity) usually in the range [0,1].",
+      "default": 0
+    },
+    "offset": {
+      "type": "cc.Vec2",
+      "description": "Position offset",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "apply"
+  ]
+}

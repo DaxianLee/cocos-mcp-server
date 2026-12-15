@@ -1,10 +1,52 @@
 /* eslint-disable vue/one-component-per-file */
 
-import { readFileSync } from 'fs-extra';
+import { readFileSync } from 'fs';
 import { join } from 'path';
-import { createApp, App, defineComponent, ref, computed, onMounted, watch, nextTick } from 'vue';
+import { McpIcon } from './icons';
+import * as os from 'os';
+import { createApp, App, defineComponent, ref, computed, onMounted, onUnmounted, watch } from 'vue';
+
+const brandIcon: string = require(join(__dirname, '../../../static/brand-icon'));
+const wechatImage = 'data:image/jpeg;base64,' +
+    readFileSync(join(__dirname, '../../../static/contact/wechat.jpg')).toString('base64');
+const serverArt = 'data:image/svg+xml;base64,' +
+    readFileSync(join(__dirname, '../../../static/server-art.svg')).toString('base64');
+const studioImages = ['lobby-original', 'lobby-tropical'].map(file =>
+    'data:image/webp;base64,' + readFileSync(join(__dirname, '../../../static/studio', file + '.webp')).toString('base64')
+);
+const panelI18n = require(join(__dirname, '../../../static/panel-i18n'));
+panelI18n.configureStorage(() => join(os.homedir(), '.cocos-mcp'));
 
 const panelDataMap = new WeakMap<any, App>();
+const i18nMessages = panelI18n.messages;
+// Grouped by region rather than appended in the order they were added — at twenty
+// entries the dropdown is only usable if related languages sit next to each other.
+const localeOrder = [
+    'zh', 'zh-TW', 'en', 'ja', 'ko',
+    'vi', 'th', 'id', 'ms', 'fil', 'hi',
+    'fr', 'de', 'es', 'it', 'pt',
+    'pl', 'ru', 'tr',
+    'ar',
+];
+/**
+ * Locales written right-to-left. Only `ar` ships a translation today; he/fa/ur are
+ * listed up front so that dropping in their i18n file is the only work needed later.
+ * The panel root gets dir="rtl" from this, which is what makes flexbox rows, text
+ * alignment and the CSS logical properties (margin-inline-*, border-inline-*) mirror.
+ */
+const RTL_LOCALES = ['ar', 'he', 'fa', 'ur'];
+function detectPanelLang(): string {
+    try {
+        const raw = String((globalThis as any).Editor?.I18n?.language || '').toLowerCase();
+        if (raw.startsWith('zh')) return (raw.includes('tw') || raw.includes('hk')) ? 'zh-TW' : 'zh';
+        // Match the full tag first: 'fil'.slice(0, 2) is 'fi', which is Finnish, not Filipino.
+        if (localeOrder.includes(raw)) return raw;
+        const short = raw.slice(0, 2);
+        return localeOrder.includes(short) ? short : 'zh';
+    } catch {
+        return 'zh';
+    }
+}
 
 // 定义工具配置接口
 interface ToolConfig {
@@ -14,187 +56,88 @@ interface ToolConfig {
     description: string;
 }
 
-// 定义配置接口
-interface Configuration {
-    id: string;
-    name: string;
-    description: string;
-    tools: ToolConfig[];
-    createdAt: string;
-    updatedAt: string;
-}
-
 // 定义服务器设置接口
 interface ServerSettings {
     port: number;
     autoStart: boolean;
-    debugLog: boolean;
     maxConnections: number;
+    allowLanAccess: boolean;
+}
+
+/**
+ * First non-internal IPv4 address — the address other machines would use to reach us.
+ * Null when there is none (offline / loopback only), in which case the panel just
+ * omits the LAN URL line rather than showing a bogus one.
+ */
+function getLanAddress(): string | null {
+    try {
+        const ifaces = os.networkInterfaces();
+        for (const name of Object.keys(ifaces)) {
+            for (const ni of ifaces[name] || []) {
+                if (ni.family === 'IPv4' && !ni.internal) return ni.address;
+            }
+        }
+    } catch { /* fall through */ }
+    return null;
 }
 
 module.exports = Editor.Panel.define({
-    listeners: {
-        show() { 
-            console.log('[MCP Panel] Panel shown'); 
-        },
-        hide() { 
-            console.log('[MCP Panel] Panel hidden'); 
-        },
-    },
     template: readFileSync(join(__dirname, '../../../static/template/default/index.html'), 'utf-8'),
     style: readFileSync(join(__dirname, '../../../static/style/default/index.css'), 'utf-8'),
     $: {
         app: '#app',
-        panelTitle: '#panelTitle',
     },
     ready() {
         if (this.$.app) {
+            const root = this.$.app;
             const app = createApp({});
             app.config.compilerOptions.isCustomElement = (tag) => tag.startsWith('ui-');
-            
-            // 创建主应用组件
+            app.component('McpIcon', McpIcon);
             app.component('McpServerApp', defineComponent({
                 setup() {
-                    // ==================== i18n 系统 ====================
-                    const translations: Record<string, Record<string, string>> = {
-                        zh: {
-                            // 品牌区
-                            brand_name: 'LiDaxian MCP',
-                            brand_slogan: '开源版本',
-                            pro_upgrade: '升级为PRO版本',
-                            pro_tip: '升级到专业版',
-                            // 语言
-                            language: '语言',
-                            // 标签页
-                            tab_server: '服务器',
-                            tab_tools: '工具管理',
-                            // 服务器页
-                            server_status: '服务器状态',
-                            status: '状态',
-                            running: '运行中',
-                            stopped: '已停止',
-                            connections: '连接数',
-                            start_server: '启动服务器',
-                            stop_server: '停止服务器',
-                            server_settings: '服务器设置',
-                            port: '端口',
-                            auto_start: '自动启动',
-                            debug_log: '调试日志',
-                            max_connections: '最大连接数',
-                            connection_info: '连接信息',
-                            http_url: 'HTTP URL',
-                            copy: '复制',
-                            save_settings: '保存设置',
-                            // 工具管理页
-                            tool_management: '工具管理',
-                            available_tools: '可用工具',
-                            tools_count: '个工具',
-                            enabled: '启用',
-                            disabled: '禁用',
-                            select_all: '全选',
-                            deselect_all: '取消全选',
-                            save_changes: '保存更改',
-                            // 工具分类
-                            cat_scene: '场景工具',
-                            cat_node: '节点工具',
-                            cat_component: '组件工具',
-                            cat_prefab: '预制体工具',
-                            cat_project: '项目工具',
-                            cat_debug: '调试工具',
-                            cat_preferences: '偏好设置工具',
-                            cat_server: '服务器工具',
-                            cat_broadcast: '广播工具',
-                            cat_sceneView: '场景视图工具',
-                            cat_referenceImage: '参考图片工具',
-                            cat_assetAdvanced: '高级资源工具',
-                            cat_validation: '验证工具',
-                        },
-                        en: {
-                            // 品牌区
-                            brand_name: 'LiDaxian MCP',
-                            brand_slogan: 'Open Source Edition',
-                            pro_upgrade: 'Upgrade to PRO',
-                            pro_tip: 'Upgrade to Pro',
-                            // 语言
-                            language: 'Language',
-                            // 标签页
-                            tab_server: 'Server',
-                            tab_tools: 'Tools',
-                            // 服务器页
-                            server_status: 'Server Status',
-                            status: 'Status',
-                            running: 'Running',
-                            stopped: 'Stopped',
-                            connections: 'Connections',
-                            start_server: 'Start Server',
-                            stop_server: 'Stop Server',
-                            server_settings: 'Server Settings',
-                            port: 'Port',
-                            auto_start: 'Auto Start',
-                            debug_log: 'Debug Log',
-                            max_connections: 'Max Connections',
-                            connection_info: 'Connection Info',
-                            http_url: 'HTTP URL',
-                            copy: 'Copy',
-                            save_settings: 'Save Settings',
-                            // 工具管理页
-                            tool_management: 'Tool Management',
-                            available_tools: 'Available Tools',
-                            tools_count: 'tools',
-                            enabled: 'enabled',
-                            disabled: 'disabled',
-                            select_all: 'Select All',
-                            deselect_all: 'Deselect All',
-                            save_changes: 'Save Changes',
-                            // 工具分类
-                            cat_scene: 'Scene Tools',
-                            cat_node: 'Node Tools',
-                            cat_component: 'Component Tools',
-                            cat_prefab: 'Prefab Tools',
-                            cat_project: 'Project Tools',
-                            cat_debug: 'Debug Tools',
-                            cat_preferences: 'Preferences Tools',
-                            cat_server: 'Server Tools',
-                            cat_broadcast: 'Broadcast Tools',
-                            cat_sceneView: 'Scene View Tools',
-                            cat_referenceImage: 'Reference Image Tools',
-                            cat_assetAdvanced: 'Asset Advanced Tools',
-                            cat_validation: 'Validation Tools',
-                        }
-                    };
+                    const email = 'Aaron@vberai.com';
+                    const language = ref(panelI18n.getLanguage(detectPanelLang()));
+                    const unsubscribeLanguage = panelI18n.subscribe((next: string) => { language.value = next; });
+                    onUnmounted(unsubscribeLanguage);
+                    const currentPluginVersion = ref('');
+                    try {
+                        const pkg = require(join(__dirname, '../../../package.json'));
+                        currentPluginVersion.value = pkg.version || '';
+                    } catch (e) { /* ignore */ }
 
-                    // 语言状态
-                    const currentLanguage = ref(
-                        (typeof localStorage !== 'undefined' && localStorage.getItem('cocos-mcp-language')) || 'zh'
-                    );
-
-                    const t = (key: string): string => {
-                        const dict = translations[currentLanguage.value] || translations['zh'];
-                        return dict[key] || key;
-                    };
-
-                    const switchLanguage = (lang: string) => {
-                        currentLanguage.value = lang;
-                        if (typeof localStorage !== 'undefined') {
-                            localStorage.setItem('cocos-mcp-language', lang);
-                        }
-                    };
-
-                    const openProLink = () => {
-                        const url = 'https://www.vberai.com/game-engines/cocos';
+                    const t = (key: string, ...args: unknown[]): string => panelI18n.translate(language.value, key, ...args);
+                    const openExternalUrl = async (url: string): Promise<void> => {
                         try {
-                            // Cocos Creator 面板运行在 Electron 渲染进程中
-                            const { shell } = require('electron');
-                            shell.openExternal(url);
-                        } catch (e) {
-                            // fallback: 用 window.open
-                            window.open(url, '_blank');
+                            await require(join(__dirname, '../../../static/external-links'))(url);
+                        } catch (error) {
+                            console.error('[MCP Panel] Could not open the system browser.', error);
                         }
                     };
+                    const localeOptions = localeOrder.map(code => ({
+                        code,
+                        label: (i18nMessages[code] || {})['language_switch'] || code
+                    }));
 
-                    // ==================== 响应式数据 ====================
+                    const onLangChange = (e: Event) => {
+                        panelI18n.setLanguage((e.target as HTMLSelectElement).value);
+                    };
+
+                    // Bound to dir on the panel root — switching to Arabic mirrors the whole
+                    // layout, switching back restores it, with no reload.
+                    const panelDir = computed(() => RTL_LOCALES.includes(language.value) ? 'rtl' : 'ltr');
+
+                    const rpc = (method: string, ...args: unknown[]) =>
+                        Editor.Message.request('cocos-mcp-server', method, ...args);
+                    let closed = false;
+
+                    // 响应式数据
                     const activeTab = ref('server');
                     const serverRunning = ref(false);
+                    const serverConnectionError = ref(false);
+                    const serverStatus = computed(() => {
+                        if (serverConnectionError.value) return t('status_error');
+                        return serverRunning.value ? t('status_running') : t('status_stopped');
+                    });
                     const connectedClients = ref(0);
                     const httpUrl = ref('');
                     const isProcessing = ref(false);
@@ -202,300 +145,358 @@ module.exports = Editor.Panel.define({
                     const settings = ref<ServerSettings>({
                         port: 3000,
                         autoStart: false,
-                        debugLog: false,
-                        maxConnections: 10
+                        maxConnections: 10,
+                        allowLanAccess: false
                     });
 
                     const availableTools = ref<ToolConfig[]>([]);
-                    const toolCategories = ref<string[]>([]);
+                    const search = ref('');
+                    const filteredTools = computed(() => {
+                        const query = search.value.trim().toLowerCase();
+                        return availableTools.value.filter(tool =>
+                            ('cocos_' + tool.name + ' ' + tool.description).toLowerCase().includes(query));
+                    });
+                    const openManager = () => rpc('open-tool-manager');
+                    const adjust = (field: 'port' | 'maxConnections', step: number) => {
+                        const range = field === 'port' ? [1024, 65535] : [1, 100];
+                        const value = Math.max(range[0], Math.min(range[1], Number(settings.value[field]) + step));
+                        if (value !== settings.value[field]) {
+                            settings.value[field] = value;
+                            settingsChanged.value = true;
+                        }
+                    };
+                    const configMode = ref('auto');
+
+                    // 一键配置相关数据
+                    const configServerName = ref('cocos-creator');
+                    const cliScope = ref('user'); // CLI配置范围: user 或 project
+                    const ideClients = ref<any[]>([]);
+                    const cliCommands = ref({
+                        claude: '',
+                        gemini: ''
+                    });
+                    const configLogs = ref<Array<{ time: string; message: string; type: string }>>([]);
 
                     // 计算属性
-                    const statusClass = computed(() => ({
-                        'status-running': serverRunning.value,
-                        'status-stopped': !serverRunning.value
-                    }));
-                    
+
                     const totalTools = computed(() => availableTools.value.length);
                     const enabledTools = computed(() => availableTools.value.filter(t => t.enabled).length);
-                    const disabledTools = computed(() => totalTools.value - enabledTools.value);
-                    
-
-                    
                     const settingsChanged = ref(false);
-                    
+                    const portFallback = ref<any>(null);
+                    const activePort = ref(0);
+                    const configServerUrl = computed(() => {
+                        return `http://127.0.0.1:${activePort.value || settings.value.port}/mcp`;
+                    });
+
+                    // 开了局域网访问时，别人要用的地址。IP 只在这里算一次展示用 ——
+                    // 写进 AI 客户端配置的仍然是上面的 127.0.0.1，那是本机自己连自己。
+                    const lanUrl = computed(() => {
+                        if (!settings.value.allowLanAccess) return '';
+                        const ip = getLanAddress();
+                        return ip ? `http://${ip}:${activePort.value || settings.value.port}/mcp` : '';
+                    });
+
                     // 方法
                     const switchTab = (tabName: string) => {
                         activeTab.value = tabName;
+                        root.querySelector('main')?.scrollTo(0, 0);
                         if (tabName === 'tools') {
                             loadToolManagerState();
+                        } else if (tabName === 'config') {
+                            loadConfigStatus();
                         }
                     };
-                    
-                    const toggleServer = async () => {
+
+                    const serverError = ref('');
+                    const copied = ref('');
+                    let copyTimer: ReturnType<typeof setTimeout>;
+                    const refreshStatus = async (initial = false) => {
                         try {
-                            if (serverRunning.value) {
-                                await Editor.Message.request('cocos-mcp-server', 'stop-server');
-                            } else {
-                                // 启动服务器时使用当前面板设置
-                                const currentSettings = {
-                                    port: settings.value.port,
-                                    autoStart: settings.value.autoStart,
-                                    enableDebugLog: settings.value.debugLog,
-                                    maxConnections: settings.value.maxConnections
-                                };
-                                await Editor.Message.request('cocos-mcp-server', 'update-settings', currentSettings);
-                                await Editor.Message.request('cocos-mcp-server', 'start-server');
-                            }
-                            console.log('[Vue App] Server toggled');
-                        } catch (error) {
-                            console.error('[Vue App] Failed to toggle server:', error);
+                            const state = await rpc('get-server-status');
+                            serverRunning.value = state.running;
+                            connectedClients.value = state.clients;
+                            activePort.value = state.port;
+                            portFallback.value = state.portFallback;
+                            httpUrl.value = state.running ? configServerUrl.value : '';
+                            serverConnectionError.value = false;
+                            if (initial) settings.value = { ...settings.value, ...state.settings };
+                        } catch {
+                            serverConnectionError.value = true;
                         }
                     };
-                    
+
                     const saveSettings = async () => {
+                        const data = { ...settings.value };
+                        const result = await rpc('update-settings', data);
+                        if (!result?.success) throw new Error(result?.message || t('failed_to_save'));
+                        settingsChanged.value = false;
+                    };
+
+                    const changeServer = async (toggle: boolean) => {
+                        if (isProcessing.value) return;
+                        isProcessing.value = true;
+                        serverError.value = '';
                         try {
-                            // 创建一个简单的对象，避免克隆错误
-                            const settingsData = {
-                                port: settings.value.port,
-                                autoStart: settings.value.autoStart,
-                                debugLog: settings.value.debugLog,
-                                maxConnections: settings.value.maxConnections
-                            };
-                            
-                            const result = await Editor.Message.request('cocos-mcp-server', 'update-settings', settingsData);
-                            console.log('[Vue App] Save settings result:', result);
-                            settingsChanged.value = false;
-                        } catch (error) {
-                            console.error('[Vue App] Failed to save settings:', error);
+                            if (toggle && serverRunning.value) await rpc('stop-server');
+                            else {
+                                if (settingsChanged.value) await saveSettings();
+                                if (toggle) {
+                                    const result = await rpc('start-server');
+                                    if (!result?.success) throw new Error(result?.message || t('failed_to_start'));
+                                }
+                            }
+                        } catch (error: any) {
+                            serverError.value = error.message || t('status_error');
+                        } finally {
+                            await refreshStatus();
+                            isProcessing.value = false;
                         }
                     };
-                    
-                    const copyUrl = async () => {
+                    const copyText = async (text: string) => {
                         try {
-                            await navigator.clipboard.writeText(httpUrl.value);
-                            console.log('[Vue App] URL copied to clipboard');
-                        } catch (error) {
-                            console.error('[Vue App] Failed to copy URL:', error);
-                        }
+                            await navigator.clipboard.writeText(text);
+                            copied.value = text;
+                            clearTimeout(copyTimer);
+                            copyTimer = setTimeout(() => { copied.value = ''; }, 1600);
+                        } catch (error: any) { serverError.value = error.message; }
                     };
-                    
+
                     const loadToolManagerState = async () => {
+                        const state = await rpc('getToolManagerState');
+                        if (state?.success) availableTools.value = state.availableTools;
+                    };
+                    const setTools = async (enabled: boolean, tool?: ToolConfig) => {
                         try {
-                            const result = await Editor.Message.request('cocos-mcp-server', 'getToolManagerState');
-                            if (result && result.success) {
-                                // 总是加载后端状态，确保数据是最新的
-                                availableTools.value = result.availableTools || [];
-                                console.log('[Vue App] Loaded tools:', availableTools.value.length);
-                                
-                                // 更新工具分类
-                                const categories = new Set(availableTools.value.map(tool => tool.category));
-                                toolCategories.value = Array.from(categories);
-                            }
-                        } catch (error) {
-                            console.error('[Vue App] Failed to load tool manager state:', error);
+                            const changes = (tool ? [tool] : filteredTools.value).map(({category, name}) => ({category, name, enabled}));
+                            const result = await rpc('updateToolStatusBatch', changes);
+                            if (!result?.success) throw new Error(t('failed_to_save'));
+                        } catch (error: any) {
+                            serverError.value = error.message;
+                        } finally { await loadToolManagerState(); }
+                    };
+
+                    // ========== 一键配置相关方法 ==========
+                    const addLog = (message: string, type: string = 'info') => {
+                        const now = new Date();
+                        const time = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`;
+                        configLogs.value.unshift({ time, message, type });
+                        // 只保留最近50条日志
+                        if (configLogs.value.length > 50) {
+                            configLogs.value = configLogs.value.slice(0, 50);
                         }
                     };
-                    
-                    const updateToolStatus = async (category: string, name: string, enabled: boolean) => {
+
+                    const formatConfigResultMessage = (result: any): string => {
+                        if (result?.messageKey) {
+                            return t(result.messageKey, ...((result.messageArgs || []) as any[]));
+                        }
+                        return result?.message || t('config_operation_failed');
+                    };
+
+                    const loadConfigStatus = async () => {
                         try {
-                            console.log('[Vue App] updateToolStatus called:', category, name, enabled);
-                            
-                            // 先更新本地状态
-                            const toolIndex = availableTools.value.findIndex(t => t.category === category && t.name === name);
-                            if (toolIndex !== -1) {
-                                availableTools.value[toolIndex].enabled = enabled;
-                                // 强制触发响应式更新
-                                availableTools.value = [...availableTools.value];
-                                console.log('[Vue App] Local state updated, tool enabled:', availableTools.value[toolIndex].enabled);
-                            }
-                            
-                            // 调用后端更新
-                            const result = await Editor.Message.request('cocos-mcp-server', 'updateToolStatus', category, name, enabled);
-                            if (!result || !result.success) {
-                                // 如果后端更新失败，回滚本地状态
-                                if (toolIndex !== -1) {
-                                    availableTools.value[toolIndex].enabled = !enabled;
-                                    availableTools.value = [...availableTools.value];
-                                }
-                                console.error('[Vue App] Backend update failed, rolled back local state');
+                            const result = await Editor.Message.request('cocos-mcp-server', 'get-config-status', configServerName.value);
+
+                            if (result && result.success) {
+                                // 分离自动配置和手动配置的客户端
+                                ideClients.value = result.clients.filter((c: any) => c.isAutoConfig);
+
+                                refreshCLICommands();
                             } else {
-                                console.log('[Vue App] Backend update successful');
+                                console.warn('[Vue App] Config status request failed or returned no data');
                             }
                         } catch (error) {
-                            // 如果发生错误，回滚本地状态
-                            const toolIndex = availableTools.value.findIndex(t => t.category === category && t.name === name);
-                            if (toolIndex !== -1) {
-                                availableTools.value[toolIndex].enabled = !enabled;
-                                availableTools.value = [...availableTools.value];
-                            }
-                            console.error('[Vue App] Failed to update tool status:', error);
+                            console.error('[Vue App] Failed to load config status:', error);
+                            addLog(t('log_load_config_failed', error), 'error');
                         }
                     };
-                    
-                    const selectAllTools = async () => {
+
+                    const refreshCLICommands = async () => {
                         try {
-                            // 直接更新本地状态，然后保存
-                            availableTools.value.forEach(tool => tool.enabled = true);
-                            await saveChanges();
-                        } catch (error) {
-                            console.error('[Vue App] Failed to select all tools:', error);
-                        }
-                    };
-                    
-                    const deselectAllTools = async () => {
-                        try {
-                            // 直接更新本地状态，然后保存
-                            availableTools.value.forEach(tool => tool.enabled = false);
-                            await saveChanges();
-                        } catch (error) {
-                            console.error('[Vue App] Failed to deselect all tools:', error);
-                        }
-                    };
-                    
-                                        const saveChanges = async () => {
-                        try {
-                            // 创建普通对象，避免Vue3响应式对象克隆错误
-                            const updates = availableTools.value.map(tool => ({
-                                category: String(tool.category),
-                                name: String(tool.name),
-                                enabled: Boolean(tool.enabled)
-                            }));
-                            
-                            console.log('[Vue App] Sending updates:', updates.length, 'tools');
-                            
-                            const result = await Editor.Message.request('cocos-mcp-server', 'updateToolStatusBatch', updates);
-                            
+                            const serverConfig = {
+                                serverName: configServerName.value,
+                                serverUrl: configServerUrl.value,
+                                scope: cliScope.value
+                            };
+                            const result = await Editor.Message.request('cocos-mcp-server', 'generate-cli-commands', serverConfig);
                             if (result && result.success) {
-                                console.log('[Vue App] Tool changes saved successfully');
+                                cliCommands.value = result.commands;
                             }
                         } catch (error) {
-                            console.error('[Vue App] Failed to save tool changes:', error);
+                            console.error('[Vue App] Failed to generate CLI commands:', error);
+                            addLog(t('log_gen_cli_failed', error), 'error');
                         }
                     };
-                    
 
-                    
-                    const toggleCategoryTools = async (category: string, enabled: boolean) => {
+                    const addToClient = async (clientId: string) => {
                         try {
-                            // 直接更新本地状态，然后保存
-                            availableTools.value.forEach(tool => {
-                                if (tool.category === category) {
-                                    tool.enabled = enabled;
-                                }
-                            });
-                            await saveChanges();
-                        } catch (error) {
-                            console.error('[Vue App] Failed to toggle category tools:', error);
+                            const serverConfig = {
+                                serverName: configServerName.value,
+                                serverUrl: configServerUrl.value
+                            };
+                            const result = await Editor.Message.request('cocos-mcp-server', 'add-to-client', clientId, serverConfig);
+                            if (result && result.success) {
+                                addLog(formatConfigResultMessage(result), 'success');
+                                await loadConfigStatus();
+                            } else {
+                                const message = formatConfigResultMessage(result);
+                                addLog(message, 'error');
+                                // 醒目弹框提示失败(否则用户只看到点了没反应)
+                                Editor.Dialog.warn(t('quick_config_dialog_title'), { detail: message });
+                            }
+                        } catch (error: any) {
+                            console.error('[Vue App] Failed to add to client:', error);
+                            addLog(t('log_add_client_failed', clientId, error), 'error');
+                            Editor.Dialog.error(t('quick_config_dialog_title'), { detail: error?.message || String(error) });
                         }
                     };
-                    
-                    const getToolsByCategory = (category: string) => {
-                        return availableTools.value.filter(tool => tool.category === category);
-                    };
-                    
-                    const getCategoryDisplayName = (category: string): string => {
-                        return t('cat_' + category);
-                    };
-                    
 
-                    
-
-                    
-                    // 监听设置变化
-                    watch(settings, () => {
-                        settingsChanged.value = true;
-                    }, { deep: true });
-                    
-
-                    
-                    // 组件挂载时加载数据
-                    onMounted(async () => {
-                        // 加载工具管理器状态
-                        await loadToolManagerState();
-                        
-                        // 从服务器状态获取设置信息
+                    const removeFromClient = async (clientId: string) => {
                         try {
-                            const serverStatus = await Editor.Message.request('cocos-mcp-server', 'get-server-status');
-                            if (serverStatus && serverStatus.settings) {
-                                settings.value = {
-                                    port: serverStatus.settings.port || 3000,
-                                    autoStart: serverStatus.settings.autoStart || false,
-                                    debugLog: serverStatus.settings.enableDebugLog || false,
-                                    maxConnections: serverStatus.settings.maxConnections || 10
-                                };
-                                console.log('[Vue App] Server settings loaded from status:', serverStatus.settings);
-                            } else if (serverStatus && serverStatus.port) {
-                                // 兼容旧版本，只获取端口信息
-                                settings.value.port = serverStatus.port;
-                                console.log('[Vue App] Port loaded from server status:', serverStatus.port);
+                            const result = await Editor.Message.request('cocos-mcp-server', 'remove-from-client', clientId, configServerName.value);
+                            if (result && result.success) {
+                                addLog(formatConfigResultMessage(result), 'success');
+                                await loadConfigStatus();
+                            } else {
+                                const message = formatConfigResultMessage(result);
+                                addLog(message, 'error');
+                                Editor.Dialog.warn(t('delete_config'), { detail: message });
+                            }
+                        } catch (error: any) {
+                            console.error('[Vue App] Failed to remove from client:', error);
+                            addLog(t('log_remove_client_failed', clientId, error), 'error');
+                            Editor.Dialog.error(t('delete_config'), { detail: error?.message || String(error) });
+                        }
+                    };
+
+                    const addToAllIDE = async () => {
+                        try {
+                            const serverConfig = {
+                                serverName: configServerName.value,
+                                serverUrl: configServerUrl.value
+                            };
+                            const result = await Editor.Message.request('cocos-mcp-server', 'add-to-all-clients', serverConfig);
+                            if (result && result.success) {
+                                for (const [clientType, item] of Object.entries(result.results)) {
+                                    const message = typeof item === 'string' ? item : formatConfigResultMessage(item);
+                                    addLog(`${clientType}: ${message}`, 'info');
+                                }
+                                await loadConfigStatus();
                             }
                         } catch (error) {
-                            console.error('[Vue App] Failed to get server status:', error);
-                            console.log('[Vue App] Using default server settings');
+                            console.error('[Vue App] Failed to add to all IDE:', error);
+                            addLog(t('log_batch_add_failed', error), 'error');
                         }
-                        
-                        // 定期更新服务器状态
-                        setInterval(async () => {
-                            try {
-                                const result = await Editor.Message.request('cocos-mcp-server', 'get-server-status');
-                                if (result) {
-                                    serverRunning.value = result.running;
-                                    connectedClients.value = result.clients || 0;
-                                    httpUrl.value = result.running ? `http://localhost:${result.port}` : '';
-                                    isProcessing.value = false;
+                    };
+
+                    const removeFromAllIDE = async () => {
+                        try {
+                            const result = await Editor.Message.request('cocos-mcp-server', 'remove-from-all-clients', configServerName.value);
+                            if (result && result.success) {
+                                for (const [clientType, item] of Object.entries(result.results)) {
+                                    const message = typeof item === 'string' ? item : formatConfigResultMessage(item);
+                                    addLog(`${clientType}: ${message}`, 'info');
                                 }
-                            } catch (error) {
-                                console.error('[Vue App] Failed to get server status:', error);
+                                await loadConfigStatus();
                             }
-                        }, 2000);
+                        } catch (error) {
+                            console.error('[Vue App] Failed to remove from all IDE:', error);
+                            addLog(t('log_batch_remove_failed', error), 'error');
+                        }
+                    };
+
+                    const copyClientConfig = async (clientType: string) => {
+                        try {
+                            const serverConfig = {
+                                serverName: configServerName.value,
+                                serverUrl: configServerUrl.value
+                            };
+                            const result = await Editor.Message.request('cocos-mcp-server', 'generate-client-config', clientType, serverConfig);
+                            if (result && result.success) {
+                                await navigator.clipboard.writeText(result.content);
+                                addLog(t('log_copied_config', clientType), 'success');
+                            } else {
+                                addLog(result.message || t('log_gen_config_failed'), 'error');
+                            }
+                        } catch (error) {
+                            console.error('[Vue App] Failed to copy config:', error);
+                            addLog(t('log_copy_config_failed', error), 'error');
+                        }
+                    };
+
+                    const copyCLICommand = async (cli: 'claude' | 'gemini') => {
+                        try {
+                            await navigator.clipboard.writeText(cliCommands.value[cli]);
+                            addLog(t('log_copied_command', cli), 'success');
+                        } catch (error) {
+                            console.error('[Vue App] Failed to copy command:', error);
+                            addLog(t('log_copy_command_failed', error), 'error');
+                        }
+                    };
+
+                    const openConfigFile = async (configPath: string) => {
+                        try {
+                            const result = await Editor.Message.request('cocos-mcp-server', 'open-config-file', configPath);
+                            if (result && result.success) {
+                                addLog(t('log_opened_config_file', configPath), 'success');
+                            } else {
+                                addLog(result.message || t('log_open_config_failed'), 'error');
+                            }
+                        } catch (error) {
+                            console.error('[Vue App] Failed to open config file:', error);
+                            addLog(t('log_open_config_error', error), 'error');
+                        }
+                    };
+
+                    // 监听cliScope变化，自动刷新CLI命令
+                    watch([cliScope, configServerUrl], () => {
+                        if (activeTab.value === 'config') void refreshCLICommands();
                     });
-                    
+
+                    // Profiles can be edited in a separate Creator panel.
+                    const refreshTools = () => {
+                        void loadToolManagerState().catch(() => { serverError.value = t('config_operation_failed'); });
+                    };
+                    const refreshOnPanelEntry = (event: FocusEvent) => {
+                        if (!root.contains(event.relatedTarget as Node | null)) refreshTools();
+                    };
+                    let poll: ReturnType<typeof setInterval>;
+                    onMounted(async () => {
+                        try {
+                            await loadToolManagerState();
+                            configServerName.value = await rpc('get-default-server-name') || 'cocos-creator';
+                        } catch (error) { console.warn('[MCP Panel] Initialization failed', error); }
+                        await refreshStatus(true);
+                        if (!closed) {
+                            poll = setInterval(() => refreshStatus(), 3000);
+                            window.addEventListener('focus', refreshTools);
+                            root.addEventListener('focusin', refreshOnPanelEntry);
+                        }
+                    });
+                    onUnmounted(() => {
+                        closed = true;
+                        window.removeEventListener('focus', refreshTools);
+                        root.removeEventListener('focusin', refreshOnPanelEntry);
+                        clearInterval(poll);
+                        clearTimeout(copyTimer);
+                    });
                     return {
-                        // i18n
-                        currentLanguage,
-                        t,
-                        switchLanguage,
-                        openProLink,
-
-                        // 数据
-                        activeTab,
-                        serverRunning,
-                        connectedClients,
-                        httpUrl,
-                        isProcessing,
-                        settings,
-                        availableTools,
-                        toolCategories,
-                        settingsChanged,
-
-                        // 计算属性
-                        statusClass,
-                        totalTools,
-                        enabledTools,
-                        disabledTools,
-
-                        // 方法
-                        switchTab,
-                        toggleServer,
-                        saveSettings,
-                        copyUrl,
-                        loadToolManagerState,
-                        updateToolStatus,
-                        selectAllTools,
-                        deselectAllTools,
-                        saveChanges,
-                        toggleCategoryTools,
-                        getToolsByCategory,
-                        getCategoryDisplayName
+                        t, brandIcon, serverArt, studioImages, email, wechatImage, language, localeOptions, panelDir, onLangChange, openExternalUrl, currentPluginVersion,
+                        activeTab, switchTab, serverRunning, serverStatus, serverError, changeServer,
+                        connectedClients, httpUrl, copyText, copied, isProcessing, settings, settingsChanged,
+                        search, filteredTools, openManager, configMode, adjust,
+                        availableTools, setTools, totalTools, enabledTools, portFallback, lanUrl,
+                        configServerName, configServerUrl, cliScope, ideClients, cliCommands, configLogs,
+                        loadConfigStatus, refreshCLICommands, addToClient, removeFromClient, addToAllIDE,
+                        removeFromAllIDE, copyClientConfig, copyCLICommand, openConfigFile
                     };
                 },
                 template: readFileSync(join(__dirname, '../../../static/template/vue/mcp-server-app.html'), 'utf-8'),
             }));
-            
+
             app.mount(this.$.app);
             panelDataMap.set(this, app);
-            
-            console.log('[MCP Panel] Vue3 app mounted successfully');
+
         }
     },
     beforeClose() { },
@@ -505,4 +506,25 @@ module.exports = Editor.Panel.define({
             app.unmount();
         }
     },
-});
+    methods: {
+        onPreviewPlay() {
+            const vm = (window as any).xxx;
+            if (!vm?.gameView || typeof vm.play !== 'function') return;
+            if (vm.currPlatform !== 'gameView') {
+                vm.currPlatform = 'gameView';
+                Editor.Profile.setConfig('preview', 'preview.current.platform', 'gameView', 'local');
+                Editor.Message.send('preview', 'change-platform', 'gameView');
+            }
+            if (!vm.gameView.isPlay) {
+                vm.play();
+            }
+        },
+        onPreviewStop() {
+            const vm = (window as any).xxx;
+            if (!vm?.gameView || typeof vm.play !== 'function') return;
+            if (vm.currPlatform === 'gameView' && vm.gameView.isPlay) {
+                vm.play(); // toggle off
+            }
+        },
+    },
+} as any);

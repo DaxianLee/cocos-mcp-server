@@ -1,0 +1,23 @@
+{
+  "description": "FixedConstraint component (extends Constraint)",
+  "inherits": "Constraint",
+  "properties": {
+    "breakForce": {
+      "type": "Float",
+      "description": "The maximum force that can be applied to the constraint before it breaks.",
+      "default": 100000000
+    },
+    "breakTorque": {
+      "type": "Float",
+      "description": "The maximum torque that can be applied to the constraint before it breaks.",
+      "default": 100000000
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "new",
+    "returnToPool"
+  ]
+}

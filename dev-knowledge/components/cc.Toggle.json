@@ -1,0 +1,117 @@
+{
+  "description": "Toggle component (extends Button)",
+  "inherits": "Button",
+  "properties": {
+    "isChecked": {
+      "type": "Boolean",
+      "description": "When this value is true, the check mark component will be enabled, otherwise the check mark component will be disabled.",
+      "default": true
+    },
+    "checkMark": {
+      "type": "cc.Sprite",
+      "description": "The image used for the checkmark.",
+      "default": null
+    },
+    "checkEvents": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "If Toggle is clicked, it will trigger event's handler.",
+      "default": []
+    },
+    "target": {
+      "type": "cc.Node",
+      "description": "Transition target.<br/> When Button state changed: - Button.Transition.NONE   // Button will do nothing - Button.Transition.COLOR  // Button will change target's color - Button.Transition.SPRITE // Bu...",
+      "default": null
+    },
+    "interactable": {
+      "type": "Boolean",
+      "description": "Whether the Button is disabled. If true, the Button will trigger event and do transition.",
+      "default": true
+    },
+    "transition": {
+      "type": "Enum",
+      "description": "Transition type.",
+      "default": 0
+    },
+    "normalColor": {
+      "type": "cc.Color",
+      "description": "Normal state color.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "pressedColor": {
+      "type": "cc.Color",
+      "description": "Pressed state color.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "hoverColor": {
+      "type": "cc.Color",
+      "description": "Hover state color.",
+      "default": {
+        "r": 211,
+        "g": 211,
+        "b": 211,
+        "a": 255
+      }
+    },
+    "disabledColor": {
+      "type": "cc.Color",
+      "description": "Disabled state color.",
+      "default": {
+        "r": 124,
+        "g": 124,
+        "b": 124,
+        "a": 255
+      }
+    },
+    "duration": {
+      "type": "Float",
+      "description": "Color and Scale transition duration.",
+      "default": 0.1
+    },
+    "zoomScale": {
+      "type": "Float",
+      "description": "When user press the button, the button will zoom to a scale. The final scale of the button equals (button original scale * zoomScale) NOTE: Setting zoomScale less than 1 is not adviced, which could fi...",
+      "default": 1.2
+    },
+    "normalSprite": {
+      "type": "cc.SpriteFrame",
+      "description": "Normal state sprite.",
+      "default": null
+    },
+    "pressedSprite": {
+      "type": "cc.SpriteFrame",
+      "description": "Pressed state sprite.",
+      "default": null
+    },
+    "hoverSprite": {
+      "type": "cc.SpriteFrame",
+      "description": "Hover state sprite.",
+      "default": null
+    },
+    "disabledSprite": {
+      "type": "cc.SpriteFrame",
+      "description": "Disabled state sprite.",
+      "default": null
+    },
+    "clickEvents": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "If Button is clicked, it will trigger event's handler.",
+      "default": []
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "setIsCheckedWithoutNotify"
+  ]
+}

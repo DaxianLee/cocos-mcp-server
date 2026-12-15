@@ -1,0 +1,70 @@
+{
+  "description": "HingeConstraint component (extends Constraint)",
+  "inherits": "Constraint",
+  "properties": {
+    "pivotA": {
+      "type": "cc.Vec3",
+      "description": "The pivot point of the constraint in the local coordinate system of the attached rigid body.",
+      "default": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "pivotB": {
+      "type": "cc.Vec3",
+      "description": "The pivot point of the constraint in the local coordinate system of the connected rigid body.",
+      "default": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "axis": {
+      "type": "cc.Vec3",
+      "description": "The axis of the constraint in the local coordinate system of the attached rigid body.",
+      "default": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "limitEnabled": {
+      "type": "Boolean",
+      "description": "Whether to enable the rotation limit of the hinge constraint.",
+      "default": false
+    },
+    "upperLimit": {
+      "type": "Float",
+      "description": "The upper limit to the rotation angle of pivotB related to pivotB's local position.",
+      "default": 1.7976931348623157e+308
+    },
+    "lowerLimit": {
+      "type": "Float",
+      "description": "The lower limit to the rotation angle of pivotB related to pivotB's local position.",
+      "default": -1.7976931348623157e+308
+    },
+    "motorEnabled": {
+      "type": "Boolean",
+      "description": "Whether the motor is enabled or not.",
+      "default": false
+    },
+    "motorVelocity": {
+      "type": "Float",
+      "description": "The rotation speed of pivotA related to pivotB.",
+      "default": 0
+    },
+    "motorForceLimit": {
+      "type": "Float",
+      "description": "The max drive force of the motor.",
+      "default": 0
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "new",
+    "returnToPool"
+  ]
+}

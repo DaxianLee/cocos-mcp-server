@@ -1,0 +1,33 @@
+{
+  "description": "TiledMap component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "tmxAsset": {
+      "type": "Enum",
+      "description": "The TiledMap Asset.",
+      "default": null
+    },
+    "enableCulling": {
+      "type": "Boolean",
+      "description": "enableCulling",
+      "default": true
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "getMapSize",
+    "getTileSize",
+    "getMapOrientation",
+    "getObjectGroups",
+    "getObjectGroup",
+    "getProperties",
+    "getLayers",
+    "getLayer",
+    "getProperty",
+    "getPropertiesForGID",
+    "enableTexelOffset",
+    "doCleanupImageCache"
+  ]
+}

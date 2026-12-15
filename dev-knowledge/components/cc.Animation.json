@@ -1,0 +1,36 @@
+{
+  "description": "Animation component (extends __private._cocos_animation_animation_component__Animation_base)",
+  "inherits": "__private._cocos_animation_animation_component__Animation_base",
+  "properties": {
+    "clips": {
+      "type": "cc.AnimationClip[]",
+      "description": "Gets or sets clips this component governs. When set, associated animation state of each existing clip will be stopped. If the existing default clip is not in the set of new clips, default clip will be...",
+      "default": []
+    },
+    "defaultClip": {
+      "type": "cc.AnimationClip",
+      "description": "Gets or sets the default clip. Two clips that both have same non-empty UUID are treat as equivalent.",
+      "default": null
+    },
+    "playOnLoad": {
+      "type": "Boolean",
+      "description": "Whether the default clip should get into playing when this components starts. Note, this field takes no effect if `crossFade()` or `play()` has been called before this component starts.",
+      "default": false
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "play",
+    "crossFade",
+    "pause",
+    "resume",
+    "stop",
+    "getState",
+    "createState",
+    "removeState",
+    "addClip",
+    "removeClip"
+  ]
+}

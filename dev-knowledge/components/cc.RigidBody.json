@@ -1,0 +1,107 @@
+{
+  "description": "RigidBody component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "group": {
+      "type": "Float",
+      "description": "Gets or sets the group of the rigid body.",
+      "default": 1
+    },
+    "type": {
+      "type": "Enum",
+      "description": "Gets or sets the type of rigid body.",
+      "default": 1
+    },
+    "mass": {
+      "type": "Float",
+      "description": "Gets or sets the mass of the rigid body.",
+      "default": 1
+    },
+    "allowSleep": {
+      "type": "Boolean",
+      "description": "Gets or sets whether hibernation is allowed.",
+      "default": true
+    },
+    "linearDamping": {
+      "type": "Float",
+      "description": "Gets or sets linear damping.",
+      "default": 0.1
+    },
+    "angularDamping": {
+      "type": "Float",
+      "description": "Gets or sets the rotation damping.",
+      "default": 0.1
+    },
+    "useGravity": {
+      "type": "Boolean",
+      "description": "Gets or sets whether a rigid body uses gravity.",
+      "default": true
+    },
+    "linearFactor": {
+      "type": "cc.Vec3",
+      "description": "Gets or sets the linear velocity factor that can be used to control the scaling of the velocity in each axis direction.",
+      "default": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    "angularFactor": {
+      "type": "cc.Vec3",
+      "description": "Gets or sets the rotation speed factor that can be used to control the scaling of the rotation speed in each axis direction.",
+      "default": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    "sleepThreshold": {
+      "type": "Float",
+      "description": "Gets or sets the speed threshold for going to sleep."
+    },
+    "useCCD": {
+      "type": "Boolean",
+      "description": "Turning on or off continuous collision detection."
+    },
+    "isStatic": {
+      "type": "Boolean",
+      "description": "Gets or sets whether the rigid body is static."
+    },
+    "isDynamic": {
+      "type": "Boolean",
+      "description": "Gets or sets whether the rigid body moves through physical dynamics."
+    },
+    "isKinematic": {
+      "type": "Boolean",
+      "description": "Gets or sets whether a rigid body is controlled by users."
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "applyForce",
+    "applyLocalForce",
+    "applyImpulse",
+    "applyLocalImpulse",
+    "applyTorque",
+    "applyLocalTorque",
+    "wakeUp",
+    "sleep",
+    "clearState",
+    "clearForces",
+    "clearVelocity",
+    "getLinearVelocity",
+    "setLinearVelocity",
+    "getAngularVelocity",
+    "setAngularVelocity",
+    "getGroup",
+    "setGroup",
+    "addGroup",
+    "removeGroup",
+    "getMask",
+    "setMask",
+    "addMask",
+    "removeMask"
+  ]
+}

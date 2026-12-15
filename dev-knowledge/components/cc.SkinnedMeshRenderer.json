@@ -1,0 +1,84 @@
+{
+  "description": "SkinnedMeshRenderer component (extends MeshRenderer)",
+  "inherits": "MeshRenderer",
+  "properties": {
+    "skeleton": {
+      "type": "cc.Skeleton",
+      "description": "The skeleton asset.",
+      "default": null
+    },
+    "skinningRoot": {
+      "type": "cc.Node",
+      "description": "The skinning root. (The node where the controlling Animation is located)",
+      "default": null
+    },
+    "associatedAnimation": {
+      "type": "cc.SkeletalAnimation",
+      "description": "Set associated animation."
+    },
+    "shadowBias": {
+      "type": "Float",
+      "description": "Local shadow bias for real time lighting.",
+      "default": 0
+    },
+    "shadowNormalBias": {
+      "type": "Float",
+      "description": "local shadow normal bias for real time lighting.",
+      "default": 0
+    },
+    "shadowCastingMode": {
+      "type": "Float",
+      "description": "Shadow projection mode."
+    },
+    "shadowCastingModeForInspector": {
+      "type": "Boolean",
+      "description": "shadowCastingModeForInspector",
+      "default": false
+    },
+    "receiveShadow": {
+      "type": "Float",
+      "description": "receive shadow.",
+      "default": 1
+    },
+    "receiveShadowForInspector": {
+      "type": "Boolean",
+      "description": "receiveShadowForInspector",
+      "default": true
+    },
+    "mesh": {
+      "type": "cc.Mesh",
+      "description": "Gets or sets the mesh of the model. Note, when set, all morph targets' weights would be reset to zero.",
+      "default": null
+    },
+    "enableMorph": {
+      "type": "Boolean",
+      "description": "Whether to enable morph rendering."
+    },
+    "isGlobalStandardSkinObject": {
+      "type": "Boolean",
+      "description": "Set the Separable-SSS skin standard model component."
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "uploadAnimation",
+    "setUseBakedAnimation",
+    "setSharedMaterial",
+    "onUpdateReceiveDirLight",
+    "onRestore",
+    "onGeometryChanged",
+    "getWeight",
+    "setWeights",
+    "setWeight",
+    "setInstancedAttribute",
+    "updateProbeCubemap",
+    "updateProbeBlendCubemap",
+    "updateProbePlanarMap",
+    "updateReflectionProbeDataMap",
+    "updateReflectionProbeId",
+    "updateReflectionProbeBlendId",
+    "updateReflectionProbeBlendWeight"
+  ]
+}

@@ -1,4 +1,6 @@
 import { ToolDefinition, ToolResponse, ToolExecutor } from '../types';
+import * as fs from 'fs';
+import * as path from 'path';
 
 export class ServerTools implements ToolExecutor {
     getTools(): ToolDefinition[] {
@@ -53,175 +55,209 @@ export class ServerTools implements ToolExecutor {
             case 'server_connectivity':
                 return await this.handleServerConnectivity(args);
             default:
-                throw new Error(`Unknown tool: ${toolName}`);
+                return { success: false, error: 'Unknown tool: ' + toolName };
         }
     }
 
     private async queryServerIPList(): Promise<ToolResponse> {
-        try {
-            const ipList: string[] = await Editor.Message.request('server', 'query-ip-list');
-            return {
-                success: true,
-                data: {
-                    ipList: ipList,
-                    count: ipList.length,
-                    message: 'IP list retrieved successfully'
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('server', 'query-ip-list').then((ipList: string[]) => {
+                resolve({
+                    success: true,
+                    data: {
+                        ipList: ipList,
+                        count: ipList.length,
+                        message: 'IP list retrieved successfully'
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async querySortedServerIPList(): Promise<ToolResponse> {
-        try {
-            const sortedIPList: string[] = await Editor.Message.request('server', 'query-sort-ip-list');
-            return {
-                success: true,
-                data: {
-                    sortedIPList: sortedIPList,
-                    count: sortedIPList.length,
-                    message: 'Sorted IP list retrieved successfully'
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('server', 'query-sort-ip-list').then((sortedIPList: string[]) => {
+                resolve({
+                    success: true,
+                    data: {
+                        sortedIPList: sortedIPList,
+                        count: sortedIPList.length,
+                        message: 'Sorted IP list retrieved successfully'
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryServerPort(): Promise<ToolResponse> {
-        try {
-            const port: number = await Editor.Message.request('server', 'query-port');
-            return {
-                success: true,
-                data: {
-                    port: port,
-                    message: `Editor server is running on port ${port}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('server', 'query-port').then((port: number) => {
+                resolve({
+                    success: true,
+                    data: {
+                        port: port,
+                        message: `Editor server is running on port ${port}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async getServerStatus(): Promise<ToolResponse> {
-        try {
-            const [ipListResult, portResult] = await Promise.allSettled([
-                this.queryServerIPList(),
-                this.queryServerPort()
-            ]);
+        return new Promise(async (resolve) => {
+            try {
+                // Gather comprehensive server information
+                const [ipListResult, portResult] = await Promise.allSettled([
+                    this.queryServerIPList(),
+                    this.queryServerPort()
+                ]);
 
-            const status: any = {
-                timestamp: new Date().toISOString(),
-                serverRunning: true
-            };
+                const status: any = {
+                    timestamp: new Date().toISOString(),
+                    serverRunning: true
+                };
 
-            if (ipListResult.status === 'fulfilled' && ipListResult.value.success) {
-                status.availableIPs = ipListResult.value.data.ipList;
-                status.ipCount = ipListResult.value.data.count;
-            } else {
-                status.availableIPs = [];
-                status.ipCount = 0;
-                status.ipError = ipListResult.status === 'rejected' ? ipListResult.reason : ipListResult.value.error;
+                if (ipListResult.status === 'fulfilled' && ipListResult.value.success) {
+                    status.availableIPs = ipListResult.value.data.ipList;
+                    status.ipCount = ipListResult.value.data.count;
+                } else {
+                    status.availableIPs = [];
+                    status.ipCount = 0;
+                    status.ipError = ipListResult.status === 'rejected' ? ipListResult.reason : ipListResult.value.error;
+                }
+
+                if (portResult.status === 'fulfilled' && portResult.value.success) {
+                    status.port = portResult.value.data.port;
+                } else {
+                    status.port = null;
+                    status.portError = portResult.status === 'rejected' ? portResult.reason : portResult.value.error;
+                }
+
+                // Add additional server info — read port from project settings
+                try {
+                    const { readSettings } = require('../settings');
+                    const settings = readSettings();
+                    // activePort first: after a fallback it is where the server actually is,
+                    // while `port` is only what was asked for.
+                    status.mcpServerPort = settings.activePort || settings.port || 3000;
+                } catch {
+                    status.mcpServerPort = 3000;
+                }
+                // Try multiple ways to get editor/engine version
+                const creatorVer = this.readProjectCreatorVersion();
+                status.editorVersion = (Editor as any).App?.version
+                    || (Editor as any).versions?.editor
+                    || creatorVer
+                    || 'Unknown';
+                status.cocosVersion = (Editor as any).versions?.cocos
+                    || creatorVer
+                    || 'Unknown';
+                status.platform = process.platform;
+                status.nodeVersion = process.version;
+
+                resolve({
+                    success: true,
+                    data: status
+                });
+
+            } catch (err: any) {
+                resolve({
+                    success: false,
+                    error: `Failed to get server status: ${err.message}`
+                });
             }
-
-            if (portResult.status === 'fulfilled' && portResult.value.success) {
-                status.port = portResult.value.data.port;
-            } else {
-                status.port = null;
-                status.portError = portResult.status === 'rejected' ? portResult.reason : portResult.value.error;
-            }
-
-            status.editorVersion = (Editor as any).versions?.cocos || 'Unknown';
-            status.platform = process.platform;
-            status.nodeVersion = process.version;
-
-            return {
-                success: true,
-                data: status
-            };
-        } catch (err: any) {
-            return {
-                success: false,
-                error: `Failed to get server status: ${err.message}`
-            };
-        }
+        });
     }
 
     private async checkServerConnectivity(timeout: number = 5000): Promise<ToolResponse> {
-        const startTime = Date.now();
+        return new Promise(async (resolve) => {
+            const startTime = Date.now();
 
-        try {
-            const testPromise = Editor.Message.request('server', 'query-port');
-            const timeoutPromise = new Promise((_, reject) => {
-                setTimeout(() => reject(new Error('Connection timeout')), timeout);
-            });
+            try {
+                // Test basic Editor API connectivity
+                const testPromise = Editor.Message.request('server', 'query-port');
+                const timeoutPromise = new Promise((_, reject) => {
+                    setTimeout(() => reject(new Error('Connection timeout')), timeout);
+                });
 
-            await Promise.race([testPromise, timeoutPromise]);
+                await Promise.race([testPromise, timeoutPromise]);
 
-            const responseTime = Date.now() - startTime;
+                const responseTime = Date.now() - startTime;
 
-            return {
-                success: true,
-                data: {
-                    connected: true,
-                    responseTime: responseTime,
-                    timeout: timeout,
-                    message: `Server connectivity confirmed in ${responseTime}ms`
-                }
-            };
-        } catch (err: any) {
-            const responseTime = Date.now() - startTime;
+                resolve({
+                    success: true,
+                    data: {
+                        connected: true,
+                        responseTime: responseTime,
+                        timeout: timeout,
+                        message: `Server connectivity confirmed in ${responseTime}ms`
+                    }
+                });
 
-            return {
-                success: false,
-                data: {
-                    connected: false,
-                    responseTime: responseTime,
-                    timeout: timeout,
-                    error: err.message
-                }
-            };
-        }
+            } catch (err: any) {
+                const responseTime = Date.now() - startTime;
+
+                resolve({
+                    success: false,
+                    data: {
+                        connected: false,
+                        responseTime: responseTime,
+                        timeout: timeout,
+                        error: err.message
+                    }
+                });
+            }
+        });
     }
 
     private async getNetworkInterfaces(): Promise<ToolResponse> {
-        try {
-            const os = require('os');
-            const interfaces = os.networkInterfaces();
+        return new Promise(async (resolve) => {
+            try {
+                // Get network interfaces using Node.js os module
+                const os = require('os');
+                const interfaces = os.networkInterfaces();
 
-            const networkInfo = Object.entries(interfaces).map(([name, addresses]: [string, any]) => ({
-                name: name,
-                addresses: addresses.map((addr: any) => ({
-                    address: addr.address,
-                    family: addr.family,
-                    internal: addr.internal,
-                    cidr: addr.cidr
-                }))
-            }));
+                const networkInfo = Object.entries(interfaces).map(([name, addresses]: [string, any]) => ({
+                    name: name,
+                    addresses: addresses.map((addr: any) => ({
+                        address: addr.address,
+                        family: addr.family,
+                        internal: addr.internal,
+                        cidr: addr.cidr
+                    }))
+                }));
 
-            const serverIPResult = await this.queryServerIPList();
+                // Also try to get server IPs for comparison
+                const serverIPResult = await this.queryServerIPList();
 
-            return {
-                success: true,
-                data: {
-                    networkInterfaces: networkInfo,
-                    serverAvailableIPs: serverIPResult.success ? serverIPResult.data.ipList : [],
-                    message: 'Network interfaces retrieved successfully'
-                }
-            };
-        } catch (err: any) {
-            return {
-                success: false,
-                error: `Failed to get network interfaces: ${err.message}`
-            };
-        }
+                resolve({
+                    success: true,
+                    data: {
+                        networkInterfaces: networkInfo,
+                        serverAvailableIPs: serverIPResult.success ? serverIPResult.data.ipList : [],
+                        message: 'Network interfaces retrieved successfully'
+                    }
+                });
+
+            } catch (err: any) {
+                resolve({
+                    success: false,
+                    error: `Failed to get network interfaces: ${err.message}`
+                });
+            }
+        });
     }
 
     // New handler methods for optimized tools
     private async handleServerInformation(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'get_ip_list':
                 return await this.queryServerIPList();
@@ -238,7 +274,7 @@ export class ServerTools implements ToolExecutor {
 
     private async handleServerConnectivity(args: any): Promise<ToolResponse> {
         const { action, timeout } = args;
-        
+
         switch (action) {
             case 'test_connectivity':
                 return await this.checkServerConnectivity(timeout);
@@ -249,4 +285,15 @@ export class ServerTools implements ToolExecutor {
         }
     }
 
+    /** Read creator version from project package.json as fallback */
+    private readProjectCreatorVersion(): string | null {
+        try {
+            const pkgPath = path.join(Editor.Project.path, 'package.json');
+            if (fs.existsSync(pkgPath)) {
+                const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+                return pkg?.creator?.version || null;
+            }
+        } catch {}
+        return null;
+    }
 }

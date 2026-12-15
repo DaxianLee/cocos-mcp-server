@@ -1,0 +1,34 @@
+{
+  "description": "Billboard component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "texture": {
+      "type": "cc.Texture2D",
+      "description": "Billboard纹理。",
+      "default": null
+    },
+    "height": {
+      "type": "Float",
+      "description": "高度。",
+      "default": 0
+    },
+    "width": {
+      "type": "Float",
+      "description": "宽度。",
+      "default": 0
+    },
+    "rotation": {
+      "type": "Float",
+      "description": "billboard绕中心点旋转的角度",
+      "default": 0
+    },
+    "technique": {
+      "type": "Float",
+      "description": "technique",
+      "default": 0
+    }
+  },
+  "usage": {
+    "notes": []
+  }
+}

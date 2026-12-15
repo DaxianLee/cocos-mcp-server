@@ -1,0 +1,67 @@
+{
+  "description": "MeshRenderer component (extends ModelRenderer)",
+  "inherits": "ModelRenderer",
+  "properties": {
+    "shadowBias": {
+      "type": "Float",
+      "description": "Local shadow bias for real time lighting.",
+      "default": 0
+    },
+    "shadowNormalBias": {
+      "type": "Float",
+      "description": "local shadow normal bias for real time lighting.",
+      "default": 0
+    },
+    "shadowCastingMode": {
+      "type": "Float",
+      "description": "Shadow projection mode."
+    },
+    "shadowCastingModeForInspector": {
+      "type": "Boolean",
+      "description": "shadowCastingModeForInspector",
+      "default": false
+    },
+    "receiveShadow": {
+      "type": "Float",
+      "description": "receive shadow.",
+      "default": 1
+    },
+    "receiveShadowForInspector": {
+      "type": "Boolean",
+      "description": "receiveShadowForInspector",
+      "default": true
+    },
+    "mesh": {
+      "type": "cc.Mesh",
+      "description": "Gets or sets the mesh of the model. Note, when set, all morph targets' weights would be reset to zero.",
+      "default": null
+    },
+    "enableMorph": {
+      "type": "Boolean",
+      "description": "Whether to enable morph rendering."
+    },
+    "isGlobalStandardSkinObject": {
+      "type": "Boolean",
+      "description": "Set the Separable-SSS skin standard model component."
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "onUpdateReceiveDirLight",
+    "onRestore",
+    "onGeometryChanged",
+    "getWeight",
+    "setWeights",
+    "setWeight",
+    "setInstancedAttribute",
+    "updateProbeCubemap",
+    "updateProbeBlendCubemap",
+    "updateProbePlanarMap",
+    "updateReflectionProbeDataMap",
+    "updateReflectionProbeId",
+    "updateReflectionProbeBlendId",
+    "updateReflectionProbeBlendWeight"
+  ]
+}

@@ -1,4 +1,83 @@
-import { ToolDefinition, ToolResponse, ToolExecutor, ComponentInfo } from '../types';
+import { ToolDefinition, ToolResponse, ToolExecutor } from '../types';
+import { guideHint } from './cocos/utils/param-validator';
+import { resolveImageToSpriteFrame } from './cocos/utils/smart-defaults';
+import { resolveNodeNearby } from './cocos/utils/node-resolver';
+import { resolveAssetRef } from './cocos/utils/asset-ref-resolver';
+import { queryComponentsList } from '../compat/api-adapter';
+
+// UIRenderer subclass types — only one UIRenderer can exist per node (inherited @disallowMultiple from cc.Renderer)
+const UI_RENDERER_TYPES = [
+    'cc.Sprite', 'cc.Label', 'cc.RichText', 'cc.Graphics',
+    'cc.TiledMap', 'cc.Spine', 'cc.DragonBones',
+    'cc.ParticleSystem2D', 'cc.MotionStreak', 'cc.UIStaticBatch', 'cc.TiledLayer'
+];
+
+// ModelRenderer subclass types — also inherit @disallowMultiple from cc.Renderer
+const MODEL_RENDERER_TYPES = [
+    'cc.MeshRenderer', 'cc.SpriteRenderer', 'cc.ParticleSystem', 'cc.Line'
+];
+
+// All Renderer types (UIRenderer + ModelRenderer) — only ONE Renderer subclass per node
+const ALL_RENDERER_TYPES = [...UI_RENDERER_TYPES, ...MODEL_RENDERER_TYPES];
+
+// Components with @disallowMultiple decorator — only ONE instance per node
+// Based on Cocos Creator 3.8.x engine source analysis
+const DISALLOW_MULTIPLE_TYPES = new Set([
+    // 2D Framework
+    'cc.UITransform', 'cc.Canvas', 'cc.RenderRoot2D', 'cc.UIComponent',
+    'cc.UIOpacity', 'cc.UISkew',
+    // Physics
+    'cc.RigidBody', 'cc.ConstantForce', 'cc.CharacterController',
+    // Misc
+    'cc.Sorting', 'cc.Terrain', 'cc.LightProbeGroup',
+    // Post-process
+    'cc.PostProcess', 'cc.Bloom', 'cc.FXAA', 'cc.HBAO', 'cc.DOF',
+    'cc.TAA', 'cc.FSR', 'cc.BlitScreen', 'cc.ColorGrading',
+    // All Renderer subclasses (inherited from cc.Renderer which has @disallowMultiple)
+    ...ALL_RENDERER_TYPES
+]);
+
+// Known component inheritance chains for component-reference matching
+// Used when property metadata reports type as "Unknown" with an extends chain
+const COMPONENT_PARENTS: Record<string, string[]> = {
+    'cc.Sprite':     ['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.Label':      ['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.RichText':   ['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.Graphics':   ['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.Mask':       ['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.TiledMap':   ['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.Spine':      ['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.DragonBones':['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.ParticleSystem2D': ['cc.UIRenderer', 'cc.Renderer', 'cc.Component'],
+    'cc.UITransform': ['cc.Component'],
+    'cc.UIOpacity':  ['cc.Component'],
+    'cc.Widget':     ['cc.Component'],
+    'cc.Layout':     ['cc.Component'],
+    'cc.Button':     ['cc.Component'],
+    'cc.Toggle':     ['cc.Component'],
+    'cc.ToggleContainer': ['cc.Component'],
+    'cc.ScrollView': ['cc.Component'],
+    'cc.ScrollBar':  ['cc.Component'],
+    'cc.ProgressBar':['cc.Component'],
+    'cc.Slider':     ['cc.Component'],
+    'cc.EditBox':    ['cc.Component'],
+    'cc.PageView':   ['cc.Component'],
+    'cc.Animation':  ['cc.Component'],
+    'cc.Camera':     ['cc.Component'],
+    'cc.Canvas':     ['cc.Component'],
+    'cc.AudioSource':['cc.Component'],
+    'cc.BlockInputEvents': ['cc.Component'],
+    'cc.SafeArea':   ['cc.Component'],
+    'cc.VideoPlayer':['cc.Component'],
+    'cc.SkeletalAnimation': ['cc.Component'],
+};
+
+/** Check if compType is, or inherits from, baseType */
+function isComponentMatch(compType: string, baseType: string): boolean {
+    if (compType === baseType) return true;
+    const parents = COMPONENT_PARENTS[compType];
+    return parents ? parents.includes(baseType) : false;
+}
 
 export class ComponentTools implements ToolExecutor {
     getTools(): ToolDefinition[] {
@@ -58,7 +137,7 @@ export class ComponentTools implements ToolExecutor {
             },
             {
                 name: 'set_component_property',
-                description: 'COMPONENT PROPERTY SETTER: Set component properties with strict type validation. CRITICAL WORKFLOW: 1) Use component_query to get exact componentType AND inspect property types, 2) Set properties with MANDATORY propertyType specification, 3) Verify results. SUPPORTS: All Cocos Creator built-in components (cc.Label, cc.Sprite, cc.Button) and custom script components. ⚠️ IMPORTANT: propertyType is REQUIRED - no automatic detection!',
+                description: 'COMPONENT PROPERTY SETTER: Set component properties with type validation. Use this to assign node references, spriteFrames, prefabs, and other assets to script public properties — do NOT write runtime code for these assignments. WORKFLOW: 1) After mount_script, check assignableProperties in response, 2) Use this tool with componentType=scriptCID to assign each property, 3) For spriteFrame pass "db://assets/..." path (auto-resolved). SUPPORTS: All built-in and custom script components. propertyType is auto-inferred when not specified.',
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -77,16 +156,16 @@ export class ComponentTools implements ToolExecutor {
                         },
                         propertyType: {
                             type: 'string',
-                            description: 'Property data type (REQUIRED for single property setting). Use component_query to inspect the property and determine its exact type. CRITICAL: Must match actual property type exactly or setting will fail! No automatic detection available.',
+                            description: 'Property data type (OPTIONAL - auto-detected from component dump if omitted). Specify explicitly for best accuracy. Common types: string, number, boolean, color, vec2, vec3, size, node, spriteFrame.',
                             enum: [
                                 'string', 'number', 'boolean', 'integer', 'float',
                                 'color', 'vec2', 'vec3', 'size',
                                 'node', 'component', 'spriteFrame', 'prefab', 'asset',
-                                'nodeArray', 'colorArray', 'numberArray', 'stringArray'
+                                'nodeArray', 'componentArray', 'colorArray', 'numberArray', 'stringArray'
                             ]
                         },
                         value: {
-                            description: 'Property value - format depends on propertyType. STRING: "Hello World", NUMBER: 42, BOOLEAN: true/false, COLOR: {"r":255,"g":0,"b":0,"a":255} or "#FF0000", VEC2: {"x":100,"y":50}, SIZE: {"width":200,"height":100}, NODE/ASSET: "uuid-string", ARRAYS: [...values]. See examples in properties description.'
+                            description: 'Property value. For node/component/nodeArray/componentArray references: pass node name, path (e.g. "Canvas/Score"), or UUID — auto-resolved. For component refs: auto-finds matching component on the target node. STRING: "Hello World", NUMBER: 42, COLOR: "#FF0000" or {r,g,b,a}.'
                         },
                         // 新的批量属性设置格式
                         properties: {
@@ -106,7 +185,7 @@ export class ComponentTools implements ToolExecutor {
                                 '• NODE REFS: {"player": {"type": "node", "value": "node-uuid-here"}}\n' +
                                 '• ASSETS: {"bulletPrefab": {"type": "prefab", "value": "prefab-uuid-here"}}\n' +
                                 '• SPRITES: {"spriteFrame": {"type": "spriteFrame", "value": "sprite-uuid-here"}}\n\n' +
-                                '⚠️ IMPORTANT: 1) Get UUIDs from asset_query and node_query tools first! 2) Use component_query to inspect exact property types - type mismatches will cause failures!',
+                                '⚠️ IMPORTANT: 1) PREFER db:// paths over UUIDs for asset references (e.g. "db://assets/textures/icon.png"). 2) If using UUID, get it from asset_query first — NEVER guess! 3) Use component_query to inspect exact property types - type mismatches will cause failures!',
                             additionalProperties: {
                                 type: 'object',
                                 properties: {
@@ -116,7 +195,7 @@ export class ComponentTools implements ToolExecutor {
                                             'string', 'number', 'boolean', 'integer', 'float',
                                             'color', 'vec2', 'vec3', 'size',
                                             'node', 'component', 'spriteFrame', 'prefab', 'asset',
-                                            'nodeArray', 'colorArray', 'numberArray', 'stringArray'
+                                            'nodeArray', 'componentArray', 'colorArray', 'numberArray', 'stringArray'
                                         ]
                                     },
                                     value: {}
@@ -150,15 +229,15 @@ export class ComponentTools implements ToolExecutor {
                         },
                         componentName: {
                             type: 'string',
-                            description: 'Name of the script component on target node (required for "add" operation)'
+                            description: 'Component type (e.g. "cc.Button") or script CID on target node (required for "add" operation). The handler method must exist on this component.'
                         },
                         handlerName: {
                             type: 'string',
-                            description: 'Method name to call when button is clicked (required for "add" operation)'
+                            description: 'Method name on the specified component to call when button is clicked (required for "add" operation). Can be built-in (e.g. "destroy") or custom script method.'
                         },
                         customEventData: {
                             type: 'string',
-                            description: 'Optional custom event data to pass to the handler (for "add" operation)'
+                            description: 'Optional custom string data passed to the handler as the second argument at runtime (for "add" operation)'
                         },
                         eventIndex: {
                             type: 'number',
@@ -200,7 +279,7 @@ export class ComponentTools implements ToolExecutor {
     // 新的整合处理函数
     private async handleComponentManage(args: any): Promise<ToolResponse> {
         const { action, nodeUuid, componentType } = args;
-        
+
         switch (action) {
             case 'add':
                 return await this.addComponents(nodeUuid, componentType);
@@ -213,7 +292,7 @@ export class ComponentTools implements ToolExecutor {
 
     private async handleComponentQuery(args: any): Promise<ToolResponse> {
         const { action, nodeUuid, componentType, category } = args;
-        
+
         switch (action) {
             case 'list':
                 return await this.getComponents(nodeUuid);
@@ -242,23 +321,23 @@ export class ComponentTools implements ToolExecutor {
             'cc.Toggle': 'REMINDER: Set "isChecked" property and configure "checkMark" sprite for visual feedback.',
             'cc.ToggleGroup': 'REMINDER: Assign toggle components to this group and set "allowSwitchOff" if needed.'
         };
-        
+
         return reminders[componentType] || '';
     }
 
     private async addComponents(nodeUuid: string, componentTypes: string | string[]): Promise<ToolResponse> {
         // 将输入标准化为数组
         const typesToAdd = Array.isArray(componentTypes) ? componentTypes : [componentTypes];
-        
+
         if (typesToAdd.length === 0) {
             return { success: false, error: 'No component types provided' };
         }
-        
+
         // 如果只有一个组件，使用原有的单个组件添加逻辑
         if (typesToAdd.length === 1) {
             return await this.addComponent(nodeUuid, typesToAdd[0]);
         }
-        
+
         // 批量添加多个组件
         return await this.addMultipleComponents(nodeUuid, typesToAdd);
     }
@@ -267,7 +346,7 @@ export class ComponentTools implements ToolExecutor {
         const results: any[] = [];
         const errors: string[] = [];
         let successCount = 0;
-        
+
         for (const componentType of componentTypes) {
             try {
                 const result = await this.addComponent(nodeUuid, componentType);
@@ -277,7 +356,7 @@ export class ComponentTools implements ToolExecutor {
                     message: result.message,
                     error: result.error
                 });
-                
+
                 if (result.success) {
                     successCount++;
                 } else {
@@ -293,13 +372,13 @@ export class ComponentTools implements ToolExecutor {
                 });
             }
         }
-        
+
         const totalRequested = componentTypes.length;
         const isFullSuccess = successCount === totalRequested;
-        
+
         return {
             success: isFullSuccess,
-            message: isFullSuccess 
+            message: isFullSuccess
                 ? `Successfully added all ${successCount} components`
                 : `Added ${successCount} of ${totalRequested} components`,
             data: {
@@ -313,360 +392,456 @@ export class ComponentTools implements ToolExecutor {
     }
 
     private async addComponent(nodeUuid: string, componentType: string): Promise<ToolResponse> {
-        // 先查找节点上是否已存在该组件
-        const allComponentsInfo = await this.getComponents(nodeUuid);
-        if (allComponentsInfo.success && allComponentsInfo.data?.components) {
-            const existingComponent = allComponentsInfo.data.components.find((comp: any) => comp.type === componentType);
-            if (existingComponent) {
-                const reminder = this.getComponentReminder(componentType);
-                const message = reminder
-                    ? `Component '${componentType}' already exists on node. ${reminder}`
-                    : `Component '${componentType}' already exists on node`;
+        return new Promise(async (resolve) => {
+            // Query existing components on the node
+            const allComponentsInfo = await this.getComponents(nodeUuid);
+            const existingComponents = allComponentsInfo.success ? (allComponentsInfo.data?.components || []) : [];
 
-                return {
-                    success: true,
-                    message: message,
-                    data: {
-                        nodeUuid: nodeUuid,
-                        componentType: componentType,
-                        componentVerified: true,
-                        existing: true
-                    }
-                };
-            }
-        }
-        // 尝试直接使用 Editor API 添加组件
-        try {
-            await Editor.Message.request('scene', 'create-component', {
-                uuid: nodeUuid,
-                component: componentType
-            });
-            // 等待一段时间让Editor完成组件添加
-            await new Promise(resolve => setTimeout(resolve, 100));
-            // 重新查询节点信息验证组件是否真的添加成功
-            try {
-                const allComponentsInfo2 = await this.getComponents(nodeUuid);
-                if (allComponentsInfo2.success && allComponentsInfo2.data?.components) {
-                    const addedComponent = allComponentsInfo2.data.components.find((comp: any) => comp.type === componentType);
-                    if (addedComponent) {
+            // Renderer conflict check: only ONE Renderer subclass per node (engine enforces via inherited @disallowMultiple)
+            if (ALL_RENDERER_TYPES.includes(componentType)) {
+                const existingRenderer = existingComponents.find(
+                    (comp: any) => ALL_RENDERER_TYPES.includes(comp.type)
+                );
+                if (existingRenderer) {
+                    if (existingRenderer.type === componentType) {
                         const reminder = this.getComponentReminder(componentType);
-                        const message = reminder
-                            ? `Component '${componentType}' added successfully. ${reminder}`
-                            : `Component '${componentType}' added successfully`;
-
-                        return {
+                        resolve({
                             success: true,
-                            message: message,
-                            data: {
-                                nodeUuid: nodeUuid,
-                                componentType: componentType,
-                                componentVerified: true,
-                                existing: false
-                            }
-                        };
+                            message: `Component '${componentType}' already exists on node (disallowMultiple).${reminder ? ' ' + reminder : ''}`,
+                            data: { nodeUuid, componentType, componentVerified: true, existing: true }
+                        });
                     } else {
-                        return {
+                        resolve({
                             success: false,
-                            error: `Component '${componentType}' was not found on node after addition. Available components: ${allComponentsInfo2.data.components.map((c: any) => c.type).join(', ')}`
-                        };
+                            error: `Cannot add ${componentType}: node already has ${existingRenderer.type} (both are Renderer subclasses, only one allowed per node). Use a child node instead.`
+                        });
                     }
-                } else {
-                    return {
-                        success: false,
-                        error: `Failed to verify component addition: ${allComponentsInfo2.error || 'Unable to get node components'}`
-                    };
+                    return;
                 }
-            } catch (verifyError: any) {
-                return {
-                    success: false,
-                    error: `Failed to verify component addition: ${verifyError.message}`
-                };
+            }
+            // disallowMultiple check: only ONE instance per node for these component types
+            else if (DISALLOW_MULTIPLE_TYPES.has(componentType)) {
+                const existingComponent = existingComponents.find((comp: any) => comp.type === componentType);
+                if (existingComponent) {
+                    const reminder = this.getComponentReminder(componentType);
+                    resolve({
+                        success: true,
+                        message: `Component '${componentType}' already exists on node (disallowMultiple).${reminder ? ' ' + reminder : ''}`,
+                        data: { nodeUuid, componentType, componentVerified: true, existing: true }
+                    });
+                    return;
+                }
+            }
+            // Components that ALLOW multiple instances (cc.Widget, cc.Button, cc.Camera, colliders, etc.)
+            // → skip duplicate check, proceed directly with create-component
+
+            // Only create registered types. A component added as a dependency (or MissingScript)
+            // does not prove that the requested component was installed.
+            let registeredType = componentType;
+            let registeredName = componentType;
+            if (!/^(cc|sp|dragonBones)\./.test(componentType)) {
+                let match;
+                for (let i = 0; i < 10 && !match; i++) {
+                    try {
+                        const registry = await queryComponentsList();
+                        if (Array.isArray(registry)) {
+                            match = registry.find(entry => entry.cid === componentType || entry.name === componentType)
+                                || registry.find(entry => entry.name === 'cc.' + componentType);
+                        }
+                    } catch { /* the scene may still be compiling */ }
+                    if (!match) await new Promise(resolve => setTimeout(resolve, 250));
+                }
+                if (!match?.cid) {
+                    resolve({ success: false, error: 'Unknown or uncompiled component: ' + componentType });
+                    return;
+                }
+                registeredType = match.cid;
+                registeredName = match.name;
+            }
+            const matches = (comp: any) => comp.type === registeredType || comp.type === registeredName;
+            const beforeCount = existingComponents.filter(matches).length;
+            Editor.Message.request('scene', 'create-component', {
+                uuid: nodeUuid,
+                component: registeredType
+            }).then(async (created: unknown) => {
+                if (created === false) {
+                    resolve({ success: false, error: 'Creator rejected the component.' });
+                    return;
+                }
+                await new Promise(resolve => setTimeout(resolve, 100));
+                try {
+                    const allComponentsInfo2 = await this.getComponents(nodeUuid);
+                    if (allComponentsInfo2.success && allComponentsInfo2.data?.components) {
+                        const addedComponent = allComponentsInfo2.data.components.filter(matches).length > beforeCount;
+                        if (addedComponent) {
+                            // Auto-setup default SpriteFrame + SLICED for newly added cc.Sprite
+                            if (componentType === 'cc.Sprite') {
+                                await this.setupDefaultSprite(nodeUuid, allComponentsInfo2.data.components);
+                            }
+
+                            const reminder = this.getComponentReminder(componentType);
+                            const message = reminder
+                                ? `Component '${componentType}' added successfully. ${reminder}`
+                                : `Component '${componentType}' added successfully`;
+
+                            resolve({
+                                success: true,
+                                message: message,
+                                data: {
+                                    nodeUuid: nodeUuid,
+                                    componentType: componentType,
+                                    componentVerified: true,
+                                    existing: false
+                                }
+                            });
+                        } else {
+                            resolve({
+                                success: false,
+                                error: `Component '${componentType}' was not found on node after addition. Available components: ${allComponentsInfo2.data.components.map((c: any) => c.type).join(', ')}`
+                            });
+                        }
+                    } else {
+                        resolve({
+                            success: false,
+                            error: `Failed to verify component addition: ${allComponentsInfo2.error || 'Unable to get node components'}`
+                        });
+                    }
+                } catch (verifyError: any) {
+                    resolve({
+                        success: false,
+                        error: `Failed to verify component addition: ${verifyError.message}`
+                    });
+                }
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
+    }
+
+    /**
+     * Auto-setup default SpriteFrame (SLICED) + sizeMode=CUSTOM for a newly added cc.Sprite.
+     */
+    private async setupDefaultSprite(nodeUuid: string, components: any[]): Promise<void> {
+        const DEFAULT_SPRITE_FRAME_UUID = '57520716-48c8-4a19-8acf-41c9f8777fb0@f9941';
+        try {
+            // Find the Sprite component index
+            const spriteIndex = components.findIndex((c: any) => c.type === 'cc.Sprite');
+            if (spriteIndex < 0) return;
+
+            // 挂上 spriteFrame 的瞬间引擎会把节点 contentSize 改成该图的原始尺寸
+            // （默认图是 40×36），下面的 sizeMode=CUSTOM 只阻止后续自动调整、不会还原，
+            // 所以先记下原尺寸，设置完再写回去。
+            const sizeBefore = await this.readUITransformSize(nodeUuid);
+
+            // Set spriteFrame = default
+            await Editor.Message.request('scene', 'set-property', {
+                uuid: nodeUuid,
+                path: `__comps__.${spriteIndex}.spriteFrame`,
+                dump: { type: 'cc.SpriteFrame', value: { uuid: DEFAULT_SPRITE_FRAME_UUID } }
+            });
+            // Set type = 1 (SLICED)
+            await Editor.Message.request('scene', 'set-property', {
+                uuid: nodeUuid,
+                path: `__comps__.${spriteIndex}.type`,
+                dump: { value: 1 }
+            });
+            // Set sizeMode = 0 (CUSTOM)
+            await Editor.Message.request('scene', 'set-property', {
+                uuid: nodeUuid,
+                path: `__comps__.${spriteIndex}.sizeMode`,
+                dump: { value: 0 }
+            });
+
+            // 还原被 spriteFrame 改掉的尺寸。原尺寸为 0 时不还原 —— 那是刚建的空节点，
+            // 没有用户意图可保留，让它保持引擎给的尺寸更合理。
+            if (sizeBefore && (sizeBefore.width > 0 || sizeBefore.height > 0)) {
+                const sizeAfter = await this.readUITransformSize(nodeUuid);
+                if (sizeAfter && (sizeAfter.width !== sizeBefore.width || sizeAfter.height !== sizeBefore.height)) {
+                    await this.writeUITransformSize(nodeUuid, sizeBefore);
+                }
             }
         } catch (err: any) {
-            // 备用方案：使用场景脚本
-            const options = {
-                name: 'cocos-mcp-server',
-                method: 'addComponentToNode',
-                args: [nodeUuid, componentType]
-            };
-            try {
-                const result = await Editor.Message.request('scene', 'execute-scene-script', options);
-                return result;
-            } catch (err2: any) {
-                return { success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` };
+            console.warn(`[ComponentTools] setupDefaultSprite failed: ${err.message}`);
+        }
+    }
+
+    /** 读节点 UITransform 的 contentSize；没有 UITransform 或读不到时返回 null。 */
+    private async readUITransformSize(nodeUuid: string): Promise<{ width: number; height: number } | null> {
+        try {
+            const dump: any = await Editor.Message.request('scene', 'query-node', nodeUuid);
+            const comps = dump?.__comps__;
+            if (!Array.isArray(comps)) return null;
+            for (const comp of comps) {
+                const compType = comp?.__type__ || comp?.cid || comp?.type || '';
+                if (compType !== 'cc.UITransform') continue;
+                const v = comp.value || comp;
+                const wRaw = v.width ?? v._contentSize?.value?.width;
+                const hRaw = v.height ?? v._contentSize?.value?.height;
+                const w = typeof wRaw === 'object' ? wRaw?.value : wRaw;
+                const h = typeof hRaw === 'object' ? hRaw?.value : hRaw;
+                if (w === undefined || h === undefined) return null;
+                return { width: Number(w), height: Number(h) };
             }
+        } catch { /* 读不到就当没有，调用方会跳过还原 */ }
+        return null;
+    }
+
+    /** 把 contentSize 写回节点的 UITransform。 */
+    private async writeUITransformSize(nodeUuid: string, size: { width: number; height: number }): Promise<void> {
+        try {
+            const dump: any = await Editor.Message.request('scene', 'query-node', nodeUuid);
+            const comps = dump?.__comps__;
+            if (!Array.isArray(comps)) return;
+            const idx = comps.findIndex((c: any) => (c?.__type__ || c?.cid || c?.type || '') === 'cc.UITransform');
+            if (idx < 0) return;
+            await Editor.Message.request('scene', 'set-property', {
+                uuid: nodeUuid,
+                path: `__comps__.${idx}.contentSize`,
+                dump: { type: 'cc.Size', value: { width: size.width, height: size.height } }
+            });
+        } catch (err: any) {
+            console.warn(`[ComponentTools] writeUITransformSize failed: ${err?.message}`);
         }
     }
 
     private async removeComponent(nodeUuid: string, componentType: string): Promise<ToolResponse> {
-        // 1. 查找节点上的所有组件
-        const allComponentsInfo = await this.getComponents(nodeUuid);
-        if (!allComponentsInfo.success || !allComponentsInfo.data?.components) {
-            return { success: false, error: `Failed to get components for node '${nodeUuid}': ${allComponentsInfo.error}` };
-        }
-
-        // 2. 查找type字段等于componentType的组件索引
-        const componentIndex = allComponentsInfo.data.components.findIndex((comp: any) => comp.type === componentType);
-        if (componentIndex === -1) {
-            return { success: false, error: `Component cid '${componentType}' not found on node '${nodeUuid}'. 请用getComponents获取type字段（cid）作为componentType。` };
-        }
-
-        // 3. 尝试多种API方法移除组件
         try {
-            console.log(`Attempting to remove component at index ${componentIndex} (type: ${componentType}) from node ${nodeUuid}`);
-
-            let removeSuccessful = false;
-
-            // 方法1: 使用remove-array-element API（基于消息日志）
-            try {
-                await Editor.Message.request('scene', 'remove-array-element', {
-                    uuid: nodeUuid,
-                    path: '__comps__',
-                    index: componentIndex
-                });
-                removeSuccessful = true;
-            } catch (removeError) {
-                console.log(`remove-array-element failed:`, removeError);
+            // 1. Query node dump to find the component
+            const nodeData = await Editor.Message.request('scene', 'query-node', nodeUuid);
+            if (!nodeData || !nodeData.__comps__) {
+                return { success: false, error: `Failed to query node '${nodeUuid}' or node has no components.` };
             }
 
-            // 方法2: 尝试delete-component API
-            if (!removeSuccessful) {
-                try {
-                    await Editor.Message.request('scene', 'delete-component', {
-                        uuid: nodeUuid,
-                        component: componentType
-                    });
-                    removeSuccessful = true;
-                } catch (deleteError) {
-                    console.log(`delete-component failed:`, deleteError);
+            // 2. Find target component and its index
+            let targetIndex = -1;
+            let targetComp: any = null;
+            for (let i = 0; i < nodeData.__comps__.length; i++) {
+                const comp = nodeData.__comps__[i] as any;
+                const compType = comp.__type__ || comp.cid || comp.type;
+                if (compType === componentType) {
+                    targetIndex = i;
+                    targetComp = comp;
+                    break;
                 }
             }
 
-            // 方法3: 备用方案 - 使用原始remove-component API但使用索引
-            if (!removeSuccessful) {
+            if (!targetComp) {
+                const availableTypes = nodeData.__comps__.map((comp: any) => comp.__type__ || comp.cid || comp.type || 'Unknown');
+                return {
+                    success: false,
+                    error: `Component '${componentType}' not found on node '${nodeUuid}'. Available: ${availableTypes.join(', ')}. Use component_query list to get exact type identifiers.`
+                };
+            }
+
+            // 3. Extract component UUID (try multiple paths)
+            const compData = targetComp as any;
+            const componentUuid = compData.value?.uuid?.value || compData.uuid?.value
+                || (typeof compData.uuid === 'string' ? compData.uuid : null);
+
+            console.log(`[ComponentTools] Removing '${componentType}' index=${targetIndex} compUuid=${componentUuid} from node '${nodeUuid}'`);
+
+            // 4. Try removal — multiple approaches for version compatibility
+            let removed = false;
+
+            // 判定"删掉了没有"不能看该类型是否仍然存在：一个节点上挂着两个同类型组件时，
+            // 删掉一个之后另一个还在，就会被判成失败（而实际上已经删了一个）。
+            // 改为比较该类型的数量是否下降。
+            const countOfType = (dump: any): number =>
+                (dump?.__comps__ || []).filter(
+                    (c: any) => (c.__type__ || c.cid || c.type) === componentType
+                ).length;
+            const beforeCount = countOfType(nodeData);
+
+            // Approach 1: remove-component with component UUID
+            if (componentUuid) {
+                try {
+                    await Editor.Message.request('scene', 'remove-component', { uuid: componentUuid });
+                    await new Promise(r => setTimeout(r, 100));
+                    const check1 = await Editor.Message.request('scene', 'query-node', nodeUuid);
+                    if (countOfType(check1) < beforeCount) removed = true;
+                } catch (e: any) {
+                    console.log(`[ComponentTools] remove-component {uuid} failed: ${e.message}`);
+                }
+            }
+
+            // Approach 2: remove-component with node UUID + component type
+            if (!removed) {
                 try {
                     await Editor.Message.request('scene', 'remove-component', {
                         uuid: nodeUuid,
-                        component: componentIndex
-                    });
-                    removeSuccessful = true;
-                } catch (removeError2) {
-                    console.log(`remove-component with index failed:`, removeError2);
-                }
-            }
-
-            // 方法4: 尝试使用类型名的remove-component API（原始代码）
-            if (!removeSuccessful) {
-                try {
-                    await Editor.Message.request('scene', 'remove-component', {
-                        uuid: nodeUuid,
                         component: componentType
                     });
-                    removeSuccessful = true;
-                } catch (removeError3) {
-                    console.log(`remove-component with type failed:`, removeError3);
+                    await new Promise(r => setTimeout(r, 100));
+                    const check2 = await Editor.Message.request('scene', 'query-node', nodeUuid);
+                    if (countOfType(check2) < beforeCount) removed = true;
+                } catch (e: any) {
+                    console.log(`[ComponentTools] remove-component {uuid,component} failed: ${e.message}`);
                 }
             }
 
-            // 4. 再查一次确认是否移除
-            const afterRemoveInfo = await this.getComponents(nodeUuid);
-            const stillExists = afterRemoveInfo.success && afterRemoveInfo.data?.components?.some((comp: any) => comp.type === componentType);
-            console.log(`After removal - components count: ${afterRemoveInfo.data?.components?.length}, still exists: ${stillExists}`);
+            // Approach 3: set-property to null on __comps__ index
+            if (!removed && targetIndex >= 0) {
+                try {
+                    await Editor.Message.request('scene', 'set-property', {
+                        uuid: nodeUuid,
+                        path: `__comps__.${targetIndex}`,
+                        dump: { value: null }
+                    });
+                    await new Promise(r => setTimeout(r, 100));
+                    const check3 = await Editor.Message.request('scene', 'query-node', nodeUuid);
+                    if (countOfType(check3) < beforeCount) removed = true;
+                } catch (e: any) {
+                    console.log(`[ComponentTools] set-property null failed: ${e.message}`);
+                }
+            }
 
-            if (stillExists) {
-                return { success: false, error: `Component cid '${componentType}' was not removed from node '${nodeUuid}'. Index used: ${componentIndex}` };
-            } else {
+            if (removed) {
                 return {
                     success: true,
-                    message: `✅ Component '${componentType}' removed`,
-                    data: { nodeUuid, componentType, removedIndex: componentIndex }
+                    message: `Component '${componentType}' removed successfully`,
+                    data: { nodeUuid, componentType, componentUuid }
+                };
+            } else {
+                return {
+                    success: false,
+                    error: `Component '${componentType}' could not be removed from node '${nodeUuid}'. componentUuid=${componentUuid}, index=${targetIndex}. This may require manual removal in Creator.`
                 };
             }
         } catch (err: any) {
-            console.log(`Remove component error:`, err);
+            console.error(`[ComponentTools] Remove component error:`, err);
             return { success: false, error: `Failed to remove component: ${err.message}` };
         }
     }
 
     private async getComponents(nodeUuid: string): Promise<ToolResponse> {
-        // 优先尝试直接使用 Editor API 查询节点信息
-        try {
-            const nodeData = await Editor.Message.request('scene', 'query-node', nodeUuid);
-            if (nodeData && nodeData.__comps__) {
-                const components = nodeData.__comps__.map((comp: any) => ({
-                    type: comp.__type__ || comp.cid || comp.type || 'Unknown',
-                    uuid: comp.uuid?.value || comp.uuid || null,
-                    enabled: comp.enabled !== undefined ? comp.enabled : true,
-                    properties: this.extractComponentProperties(comp)
-                }));
+        return new Promise((resolve) => {
+            // 优先尝试直接使用 Editor API 查询节点信息
+            Editor.Message.request('scene', 'query-node', nodeUuid).then((nodeData: any) => {
+                if (nodeData && nodeData.__comps__) {
+                    const components = nodeData.__comps__.map((comp: any) => ({
+                        type: comp.__type__ || comp.cid || comp.type || 'Unknown',
+                        uuid: comp.uuid?.value
+                            || (typeof comp.uuid === 'string' ? comp.uuid : null)
+                            || comp.value?.uuid?.value
+                            || null,
+                        enabled: comp.enabled !== undefined ? comp.enabled : true,
+                        properties: this.extractComponentProperties(comp)
+                    }));
 
-                return {
-                    success: true,
-                    data: {
-                        nodeUuid: nodeUuid,
-                        components: components
-                    }
-                };
-            } else {
-                return { success: false, error: 'Node not found or no components data' };
-            }
-        } catch (err: any) {
-            // 备用方案：使用场景脚本
-            const options = {
-                name: 'cocos-mcp-server',
-                method: 'getNodeInfo',
-                args: [nodeUuid]
-            };
-
-            try {
-                const result = await Editor.Message.request('scene', 'execute-scene-script', options);
-                if (result.success) {
-                    return {
-                        success: true,
-                        data: result.data.components
-                    };
-                } else {
-                    return result;
-                }
-            } catch (err2: any) {
-                return { success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` };
-            }
-        }
-    }
-
-    private async getComponentInfo(nodeUuid: string, componentType: string): Promise<ToolResponse> {
-        // 优先尝试直接使用 Editor API 查询节点信息
-        try {
-            const nodeData = await Editor.Message.request('scene', 'query-node', nodeUuid);
-            if (nodeData && nodeData.__comps__) {
-                const component = nodeData.__comps__.find((comp: any) => {
-                    const compType = comp.__type__ || comp.cid || comp.type;
-                    return compType === componentType;
-                });
-
-                if (component) {
-                    return {
+                    resolve({
                         success: true,
                         data: {
                             nodeUuid: nodeUuid,
-                            componentType: componentType,
-                            enabled: (component as any).enabled !== undefined ? (component as any).enabled : true,
-                            properties: this.extractComponentProperties(component)
+                            components: components
                         }
-                    };
+                    });
                 } else {
-                    return { success: false, error: `Component '${componentType}' not found on node` };
+                    resolve({ success: false, error: 'Node not found or no components data' });
                 }
-            } else {
-                return { success: false, error: 'Node not found or no components data' };
-            }
-        } catch (err: any) {
-            // 备用方案：使用场景脚本
-            const options = {
-                name: 'cocos-mcp-server',
-                method: 'getNodeInfo',
-                args: [nodeUuid]
-            };
+            }).catch((err: Error) => {
+                // 备用方案：使用场景脚本
+                const options = {
+                    name: 'cocos-mcp-server',
+                    method: 'getNodeInfo',
+                    args: [nodeUuid]
+                };
 
-            try {
-                const result = await Editor.Message.request('scene', 'execute-scene-script', options);
-                if (result.success && result.data.components) {
-                    const component = result.data.components.find((comp: any) => comp.type === componentType);
+                Editor.Message.request('scene', 'execute-scene-script', options).then((result: any) => {
+                    if (result.success) {
+                        resolve({
+                            success: true,
+                            data: result.data.components
+                        });
+                    } else {
+                        resolve(result);
+                    }
+                }).catch((err2: Error) => {
+                    resolve({ success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` });
+                });
+            });
+        });
+    }
+
+    private async getComponentInfo(nodeUuid: string, componentType: string): Promise<ToolResponse> {
+        return new Promise((resolve) => {
+            // 优先尝试直接使用 Editor API 查询节点信息
+            Editor.Message.request('scene', 'query-node', nodeUuid).then((nodeData: any) => {
+                if (nodeData && nodeData.__comps__) {
+                    const component = nodeData.__comps__.find((comp: any) => {
+                        const compType = comp.__type__ || comp.cid || comp.type;
+                        return compType === componentType;
+                    });
+
                     if (component) {
-                        return {
+                        resolve({
                             success: true,
                             data: {
                                 nodeUuid: nodeUuid,
                                 componentType: componentType,
-                                ...component
+                                enabled: component.enabled !== undefined ? component.enabled : true,
+                                properties: this.extractComponentProperties(component)
                             }
-                        };
+                        });
                     } else {
-                        return { success: false, error: `Component '${componentType}' not found on node` };
+                        resolve({ success: false, error: `Component '${componentType}' not found on node` });
                     }
                 } else {
-                    return { success: false, error: result.error || 'Failed to get component info' };
+                    resolve({ success: false, error: 'Node not found or no components data' });
                 }
-            } catch (err2: any) {
-                return { success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` };
-            }
-        }
+            }).catch((err: Error) => {
+                // 备用方案：使用场景脚本
+                const options = {
+                    name: 'cocos-mcp-server',
+                    method: 'getNodeInfo',
+                    args: [nodeUuid]
+                };
+
+                Editor.Message.request('scene', 'execute-scene-script', options).then((result: any) => {
+                    if (result.success && result.data.components) {
+                        const component = result.data.components.find((comp: any) => comp.type === componentType);
+                        if (component) {
+                            resolve({
+                                success: true,
+                                data: {
+                                    nodeUuid: nodeUuid,
+                                    componentType: componentType,
+                                    ...component
+                                }
+                            });
+                        } else {
+                            resolve({ success: false, error: `Component '${componentType}' not found on node` });
+                        }
+                    } else {
+                        resolve({ success: false, error: result.error || 'Failed to get component info' });
+                    }
+                }).catch((err2: Error) => {
+                    resolve({ success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` });
+                });
+            });
+        });
     }
 
     private extractComponentProperties(component: any): Record<string, any> {
         console.log(`[extractComponentProperties] Processing component:`, Object.keys(component));
-        
+
         // 检查组件是否有 value 属性，这通常包含实际的组件属性
         if (component.value && typeof component.value === 'object') {
-            console.log(`[extractComponentProperties] Found component.value with properties:`, Object.keys(component.value));
             return component.value; // 直接返回 value 对象，它包含所有组件属性
         }
-        
+
         // 备用方案：从组件对象中直接提取属性
         const properties: Record<string, any> = {};
         const excludeKeys = ['__type__', 'enabled', 'node', '_id', '__scriptAsset', 'uuid', 'name', '_name', '_objFlags', '_enabled', 'type', 'readonly', 'visible', 'cid', 'editor', 'extends'];
-        
+
         for (const key in component) {
             if (!excludeKeys.includes(key) && !key.startsWith('_')) {
                 console.log(`[extractComponentProperties] Found direct property '${key}':`, typeof component[key]);
                 properties[key] = component[key];
             }
         }
-        
+
         console.log(`[extractComponentProperties] Final extracted properties:`, Object.keys(properties));
         return properties;
-    }
-
-    private async findComponentTypeByUuid(componentUuid: string): Promise<string | null> {
-        console.log(`[findComponentTypeByUuid] Searching for component type with UUID: ${componentUuid}`);
-        if (!componentUuid) {
-            return null;
-        }
-        try {
-            const nodeTree = await Editor.Message.request('scene', 'query-node-tree');
-            if (!nodeTree) {
-                console.warn('[findComponentTypeByUuid] Failed to query node tree.');
-                return null;
-            }
-
-            const queue: any[] = [nodeTree];
-            
-            while (queue.length > 0) {
-                const currentNodeInfo = queue.shift();
-                if (!currentNodeInfo || !currentNodeInfo.uuid) {
-                    continue;
-                }
-
-                try {
-                    const fullNodeData = await Editor.Message.request('scene', 'query-node', currentNodeInfo.uuid);
-                    if (fullNodeData && fullNodeData.__comps__) {
-                        for (const comp of fullNodeData.__comps__) {
-                            const compAny = comp as any; // Cast to any to access dynamic properties
-                            // The component UUID is nested in the 'value' property
-                            if (compAny.uuid && compAny.uuid.value === componentUuid) {
-                                const componentType = compAny.__type__;
-                                console.log(`[findComponentTypeByUuid] Found component type '${componentType}' for UUID ${componentUuid} on node ${fullNodeData.name?.value}`);
-                                return componentType;
-                            }
-                        }
-                    }
-                } catch (e) {
-                    console.warn(`[findComponentTypeByUuid] Could not query node ${currentNodeInfo.uuid}:`, e);
-                }
-
-                if (currentNodeInfo.children) {
-                    for (const child of currentNodeInfo.children) {
-                        queue.push(child);
-                    }
-                }
-            }
-
-            console.warn(`[findComponentTypeByUuid] Component with UUID ${componentUuid} not found in scene tree.`);
-            return null;
-        } catch (error) {
-            console.error(`[findComponentTypeByUuid] Error while searching for component type:`, error);
-            return null;
-        }
     }
 
     private async setComponentProperties(args: any): Promise<ToolResponse> {
@@ -674,24 +849,26 @@ export class ComponentTools implements ToolExecutor {
         if (args.properties) {
             // 批量属性设置
             return await this.setMultipleComponentProperties(args);
-        } else if (args.property && args.propertyType && args.value !== undefined) {
-            // 单个属性设置（propertyType是必需的）
+        } else if (args.property && args.value !== undefined) {
+            // 单个属性设置（propertyType可选，不传时自动推断）
             return await this.setComponentProperty(args);
         } else {
             return {
                 success: false,
-                error: 'Invalid parameters. Use either single property format (property, propertyType, value) or batch format (properties). PropertyType is REQUIRED for single property setting!'
+                error: 'Invalid parameters. Use either single property format (property, propertyType, value) or batch format (properties). PropertyType is REQUIRED for single property setting!',
+                instruction: guideHint('component', 'set_property')
             };
         }
     }
 
     private async setMultipleComponentProperties(args: any): Promise<ToolResponse> {
         const { nodeUuid, componentType, properties } = args;
-        
+
         if (!properties || typeof properties !== 'object') {
             return {
                 success: false,
-                error: 'Properties parameter must be an object with property definitions'
+                error: 'Properties parameter must be an object with property definitions. Format: {"propName": {"type":"<type>","value":<val>}}',
+                instruction: guideHint('component', 'set_property')
             };
         }
 
@@ -702,9 +879,9 @@ export class ComponentTools implements ToolExecutor {
 
         for (const propertyName of propertyNames) {
             const propertyDef = properties[propertyName];
-            
+
             if (!propertyDef.type || propertyDef.value === undefined) {
-                const error = `Property '${propertyName}' must have 'type' and 'value' fields`;
+                const error = `Property '${propertyName}' must have 'type' and 'value' fields. Example: {"${propertyName}": {"type":"string","value":"xxx"}}`;
                 errors.push(error);
                 results.push({
                     property: propertyName,
@@ -717,7 +894,7 @@ export class ComponentTools implements ToolExecutor {
             try {
                 const result = await this.setComponentProperty({
                     nodeUuid,
-                    componentType,  
+                    componentType,
                     property: propertyName,
                     propertyType: propertyDef.type,
                     value: propertyDef.value
@@ -751,7 +928,7 @@ export class ComponentTools implements ToolExecutor {
 
         return {
             success: isFullSuccess,
-            message: isFullSuccess 
+            message: isFullSuccess
                 ? `Successfully set all ${successCount} properties`
                 : `Set ${successCount} of ${totalRequested} properties`,
             data: {
@@ -766,88 +943,100 @@ export class ComponentTools implements ToolExecutor {
     }
 
     private async setComponentProperty(args: any): Promise<ToolResponse> {
-        const { nodeUuid, componentType, property, propertyType, value } = args;
+                        const { nodeUuid, componentType, property, propertyType, value } = args;
 
-        try {
-            console.log(`[ComponentTools] Setting ${componentType}.${property} (type: ${propertyType}) = ${JSON.stringify(value)} on node ${nodeUuid}`);
-
-            // Step 0: 检测是否为节点属性，如果是则重定向到对应的节点方法
-            const nodeRedirectResult = await this.checkAndRedirectNodeProperties(args);
-            if (nodeRedirectResult) {
-                return nodeRedirectResult;
-            }
-
-            // Step 1: 获取组件信息，使用与getComponents相同的方法
-            const componentsResponse = await this.getComponents(nodeUuid);
-            if (!componentsResponse.success || !componentsResponse.data) {
-                return {
-                    success: false,
-                    error: `Failed to get components for node '${nodeUuid}': ${componentsResponse.error}`,
-                    instruction: `Please verify that node UUID '${nodeUuid}' is correct. Use get_all_nodes or find_node_by_name to get the correct node UUID.`
-                };
-            }
-
-            const allComponents = componentsResponse.data.components;
-
-            // Step 2: 查找目标组件
-            let targetComponent = null;
-            const availableTypes: string[] = [];
-
-            for (let i = 0; i < allComponents.length; i++) {
-                const comp = allComponents[i];
-                availableTypes.push(comp.type);
-
-                if (comp.type === componentType) {
-                    targetComponent = comp;
-                    break;
-                }
-            }
-
-            if (!targetComponent) {
-                // 提供更详细的错误信息和建议
-                const instruction = this.generateComponentSuggestion(componentType, availableTypes, property);
-                return {
-                    success: false,
-                    error: `Component '${componentType}' not found on node. Available components: ${availableTypes.join(', ')}`,
-                    instruction: instruction
-                };
-            }
-
-            // Step 3: 自动检测和转换属性值
-            let propertyInfo;
+        return new Promise(async (resolve) => {
             try {
-                console.log(`[ComponentTools] Analyzing property: ${property}`);
-                propertyInfo = this.analyzeProperty(targetComponent, property);
-            } catch (analyzeError: any) {
-                console.error(`[ComponentTools] Error in analyzeProperty:`, analyzeError);
-                return {
-                    success: false,
-                    error: `Failed to analyze property '${property}': ${analyzeError.message}`
-                };
-            }
 
-            if (!propertyInfo.exists) {
-                return {
-                    success: false,
-                    error: `Property '${property}' not found on component '${componentType}'. Available properties: ${propertyInfo.availableProperties.join(', ')}`
-                };
-            }
+                // Step 0: 检测是否为节点属性，如果是则重定向到对应的节点方法
+                const nodeRedirectResult = await this.checkAndRedirectNodeProperties(args);
+                if (nodeRedirectResult) {
+                    resolve(nodeRedirectResult);
+                    return;
+                }
 
-            // Step 4: 处理属性值和设置
-            const originalValue = propertyInfo.originalValue;
-            let processedValue: any;
+                // Step 1: 获取组件信息，使用与getComponents相同的方法
+                const componentsResponse = await this.getComponents(nodeUuid);
+                if (!componentsResponse.success || !componentsResponse.data) {
+                    resolve({
+                        success: false,
+                        error: `Failed to get components for node '${nodeUuid}': ${componentsResponse.error}`,
+                        instruction: `Please verify that node UUID '${nodeUuid}' is correct. Use get_all_nodes or find_node_by_name to get the correct node UUID.`
+                    });
+                    return;
+                }
 
-            // 检查是否提供了必需的propertyType
-            if (!propertyType) {
-                return {
-                    success: false,
-                    error: `Property type is required for property '${property}'. Please specify propertyType parameter. Available types: string, number, boolean, color, vec2, vec3, size, node, component, spriteFrame, prefab, asset, nodeArray, colorArray, numberArray, stringArray.`,
-                    instruction: `Use component_query to inspect the property and determine its correct type, then specify propertyType parameter.`
-                };
-            }
-                
+                const allComponents = componentsResponse.data.components;
+
+                // Step 2: 查找目标组件
+                let targetComponent = null;
+                const availableTypes: string[] = [];
+
+                for (let i = 0; i < allComponents.length; i++) {
+                    const comp = allComponents[i];
+                    availableTypes.push(comp.type);
+
+                    if (comp.type === componentType) {
+                        targetComponent = comp;
+                        break;
+                    }
+                }
+
+                if (!targetComponent) {
+                    // 提供更详细的错误信息和建议
+                    const suggestion = this.generateComponentSuggestion(componentType, availableTypes, property);
+                    resolve({
+                        success: false,
+                        error: `Component '${componentType}' not found on node. Available components: ${availableTypes.join(', ')}`,
+                        instruction: `${suggestion} ${guideHint('component', 'set_property')}`
+                    });
+                    return;
+                }
+
+                // Step 3: 自动检测和转换属性值
+                let propertyInfo;
+                try {
+                    console.log(`[ComponentTools] Analyzing property: ${property}`);
+                    propertyInfo = this.analyzeProperty(targetComponent, property);
+                } catch (analyzeError: any) {
+                    console.error(`[ComponentTools] Error in analyzeProperty:`, analyzeError);
+                    resolve({
+                        success: false,
+                        error: `Failed to analyze property '${property}': ${analyzeError.message}`
+                    });
+                    return;
+                }
+
+                if (!propertyInfo.exists) {
+                    resolve({
+                        success: false,
+                        error: `Property '${property}' not found on component '${componentType}'. Available properties: ${propertyInfo.availableProperties.join(', ')}`,
+                        instruction: guideHint('component', 'set_property')
+                    });
+                    return;
+                }
+
+                // Step 4: 处理属性值和设置
+                const originalValue = propertyInfo.originalValue;
+                let processedValue: any;
+
+                // 如果未提供 propertyType，使用 analyzeProperty 推断的类型
                 let finalPropertyType = propertyType;
-                
+                if (!finalPropertyType) {
+                    const inferredType = propertyInfo.type;
+                    if (inferredType && inferredType !== 'unknown') {
+                        finalPropertyType = inferredType;
+                        console.log(`[ComponentTools] Auto-inferred propertyType for '${property}': ${finalPropertyType}`);
+                    } else {
+                        resolve({
+                            success: false,
+                            error: `Cannot auto-detect type for property '${property}'. Please specify propertyType parameter. Available types: string, number, boolean, color, vec2, vec3, size, node, component, spriteFrame, prefab, asset, nodeArray, colorArray, numberArray, stringArray.`,
+                            instruction: `Use cocos_component(action:"info") to inspect the property type, then specify propertyType. ${guideHint('component', 'set_property')}`
+                        });
+                        return;
+                    }
+                }
+
                 // 根据明确的propertyType处理属性值
                 switch (finalPropertyType) {
                     case 'string':
@@ -877,36 +1066,47 @@ export class ComponentTools implements ToolExecutor {
                             throw new Error(`Color value must be an object with r, g, b properties or a hexadecimal string. Expected: {"r":255,"g":0,"b":0,"a":255} or "#FF0000", but received: ${JSON.stringify(value)} (${typeof value})`);
                         }
                         break;
-                    case 'vec2':
-                        if (typeof value === 'object' && value !== null && 'x' in value && 'y' in value) {
+                    case 'vec2': {
+                        let v2 = value;
+                        if (typeof v2 === 'string') { try { v2 = JSON.parse(v2); } catch {} }
+                        if (typeof v2 === 'object' && v2 !== null && 'x' in v2 && 'y' in v2) {
                             processedValue = {
-                                x: Number(value.x) || 0,
-                                y: Number(value.y) || 0
+                                x: Number(v2.x) || 0,
+                                y: Number(v2.y) || 0
                             };
                         } else {
                             throw new Error(`Vec2 value must be an object with x, y properties. Expected: {"x":100,"y":50}, but received: ${JSON.stringify(value)} (${typeof value})`);
                         }
                         break;
-                    case 'vec3':
-                        if (typeof value === 'object' && value !== null && 'x' in value && 'y' in value && 'z' in value) {
+                    }
+                    case 'vec3': {
+                        let v3 = value;
+                        if (typeof v3 === 'string') { try { v3 = JSON.parse(v3); } catch {} }
+                        if (typeof v3 === 'object' && v3 !== null && 'x' in v3 && 'y' in v3 && 'z' in v3) {
                             processedValue = {
-                                x: Number(value.x) || 0,
-                                y: Number(value.y) || 0,
-                                z: Number(value.z) || 0
+                                x: Number(v3.x) || 0,
+                                y: Number(v3.y) || 0,
+                                z: Number(v3.z) || 0
                             };
                         } else {
                             throw new Error(`Vec3 value must be an object with x, y, z properties. Expected: {"x":1,"y":2,"z":3}, but received: ${JSON.stringify(value)} (${typeof value})`);
                         }
                         break;
+                    }
                     case 'size':
-                        if (typeof value === 'object' && value !== null) {
-                            if ('width' in value && 'height' in value) {
+                        // Support string-encoded JSON objects (MCP may stringify objects)
+                        let sizeVal = value;
+                        if (typeof sizeVal === 'string') {
+                            try { sizeVal = JSON.parse(sizeVal); } catch { /* keep as string, will error below */ }
+                        }
+                        if (typeof sizeVal === 'object' && sizeVal !== null) {
+                            if ('width' in sizeVal && 'height' in sizeVal) {
                                 processedValue = {
-                                    width: Number(value.width) || 0,
-                                    height: Number(value.height) || 0
+                                    width: Number(sizeVal.width) || 0,
+                                    height: Number(sizeVal.height) || 0
                                 };
                             } else {
-                                throw new Error(`Size value must be an object with width, height properties. Expected: {"width":100,"height":50}, but received: ${JSON.stringify(value)}`);
+                                throw new Error(`Size value must be an object with width, height properties. Expected: {"width":100,"height":50}, but received: ${JSON.stringify(sizeVal)}`);
                             }
                         } else {
                             throw new Error(`Size value must be an object with width, height properties. Expected: {"width":100,"height":50}, but received: ${JSON.stringify(value)} (${typeof value})`);
@@ -914,39 +1114,78 @@ export class ComponentTools implements ToolExecutor {
                         break;
                     case 'node':
                         if (typeof value === 'string') {
-                            processedValue = { uuid: value };
+                            const resolvedNode = await resolveNodeNearby(value, nodeUuid, 'node reference');
+                            if (typeof resolvedNode !== 'string') { resolve(resolvedNode as ToolResponse); return; }
+                            processedValue = { uuid: resolvedNode };
                         } else {
-                            throw new Error('Node reference value must be a string UUID');
+                            throw new Error('Node ref: pass node name, path, or UUID as string');
                         }
                         break;
                     case 'component':
                         if (typeof value === 'string') {
-                            // 组件引用需要特殊处理：通过节点UUID找到组件的__id__
-                            processedValue = value; // 先保存节点UUID，后续会转换为__id__
+                            // 组件引用：先解析节点名/路径/UUID，后续会通过节点找到组件的__id__
+                            const resolvedComp = await resolveNodeNearby(value, nodeUuid, 'component target node');
+                            if (typeof resolvedComp !== 'string') { resolve(resolvedComp as ToolResponse); return; }
+                            processedValue = resolvedComp;
                         } else {
-                            throw new Error('Component reference value must be a string (node UUID containing the target component)');
+                            throw new Error('Component ref: pass node name, path, or UUID as string');
                         }
                         break;
                     case 'spriteFrame':
+                        if (typeof value === 'string') {
+                            // SpriteFrame needs special resolution: image assets return
+                            // the ImageAsset UUID, but spriteFrame requires the SpriteFrame
+                            // sub-asset UUID (mainUUID@f9941 in Cocos Creator 3.x)
+                            const sfUuid = await resolveImageToSpriteFrame(value);
+                            if (!sfUuid) {
+                                throw new Error(`Failed to resolve spriteFrame asset: ${value}`);
+                            }
+                            processedValue = { uuid: sfUuid };
+                        } else {
+                            throw new Error(`spriteFrame value must be a string (UUID or db:// path)`);
+                        }
+                        break;
                     case 'prefab':
                     case 'asset':
                         if (typeof value === 'string') {
-                            processedValue = { uuid: value };
+                            const assetTypeMap: Record<string, any> = { prefab: 'prefab', asset: 'auto' };
+                            const ref = await resolveAssetRef(value, assetTypeMap[finalPropertyType] || 'auto');
+                            if (ref.error) throw new Error(ref.error);
+                            processedValue = { uuid: ref.uuid };
+                        } else if (Array.isArray(value)) {
+                            // Array of asset references (e.g. _clips: ["db://...", "db://..."])
+                            // Skip the switch-level processing; let the downstream asset handler at line ~1337 do it
+                            processedValue = value;
                         } else {
-                            throw new Error(`${finalPropertyType} value must be a string UUID`);
+                            throw new Error(`${finalPropertyType} value must be a string (UUID or db:// path) or an array of strings`);
                         }
                         break;
                     case 'nodeArray':
                         if (Array.isArray(value)) {
-                            processedValue = value.map((item: any) => {
-                                if (typeof item === 'string') {
-                                    return { uuid: item };
-                                } else {
-                                    throw new Error('NodeArray items must be string UUIDs');
-                                }
-                            });
+                            const nodeArr: { uuid: string }[] = [];
+                            for (const item of value) {
+                                if (typeof item !== 'string') throw new Error('nodeArray items must be strings (name, path, or UUID)');
+                                const r = await resolveNodeNearby(item, nodeUuid, 'nodeArray element');
+                                if (typeof r !== 'string') { resolve(r as ToolResponse); return; }
+                                nodeArr.push({ uuid: r });
+                            }
+                            processedValue = nodeArr;
                         } else {
-                            throw new Error('NodeArray value must be an array');
+                            throw new Error('nodeArray must be an array');
+                        }
+                        break;
+                    case 'componentArray':
+                        if (Array.isArray(value)) {
+                            const compArr: string[] = [];
+                            for (const item of value) {
+                                if (typeof item !== 'string') throw new Error('componentArray items must be strings (name, path, or UUID)');
+                                const r = await resolveNodeNearby(item, nodeUuid, 'componentArray element');
+                                if (typeof r !== 'string') { resolve(r as ToolResponse); return; }
+                                compArr.push(r);
+                            }
+                            processedValue = compArr;
+                        } else {
+                            throw new Error('componentArray must be an array');
                         }
                         break;
                     case 'colorArray':
@@ -967,6 +1206,27 @@ export class ComponentTools implements ToolExecutor {
                             throw new Error('ColorArray value must be an array');
                         }
                         break;
+                    case 'vec2Array':
+                        if (Array.isArray(value)) {
+                            processedValue = value.map((item: any) => ({
+                                x: Number(item?.x) || 0,
+                                y: Number(item?.y) || 0
+                            }));
+                        } else {
+                            throw new Error('vec2Array value must be an array of {x, y}');
+                        }
+                        break;
+                    case 'vec3Array':
+                        if (Array.isArray(value)) {
+                            processedValue = value.map((item: any) => ({
+                                x: Number(item?.x) || 0,
+                                y: Number(item?.y) || 0,
+                                z: Number(item?.z) || 0
+                            }));
+                        } else {
+                            throw new Error('vec3Array value must be an array of {x, y, z}');
+                        }
+                        break;
                     case 'numberArray':
                         if (Array.isArray(value)) {
                             processedValue = value.map((item: any) => Number(item));
@@ -984,21 +1244,18 @@ export class ComponentTools implements ToolExecutor {
                     default:
                         throw new Error(`Unsupported property type: ${finalPropertyType}`);
                 }
-                
-                console.log(`[ComponentTools] Converting value: ${JSON.stringify(value)} -> ${JSON.stringify(processedValue)} (type: ${finalPropertyType})`);
-                console.log(`[ComponentTools] Property analysis result: propertyInfo.type="${propertyInfo.type}", propertyType="${finalPropertyType}"`);
-                console.log(`[ComponentTools] Will use color special handling: ${finalPropertyType === 'color' && processedValue && typeof processedValue === 'object'}`);
-                
+
                 // 用于验证的实际期望值（对于组件引用需要特殊处理）
                 let actualExpectedValue = processedValue;
-                
+
                 // Step 5: 获取原始节点数据来构建正确的路径
                 const rawNodeData = await Editor.Message.request('scene', 'query-node', nodeUuid);
                 if (!rawNodeData || !rawNodeData.__comps__) {
-                    return {
+                    resolve({
                         success: false,
                         error: `Failed to get raw node data for property setting`
-                    };
+                    });
+                    return;
                 }
 
                 // 找到原始组件的索引
@@ -1013,61 +1270,141 @@ export class ComponentTools implements ToolExecutor {
                 }
 
                 if (rawComponentIndex === -1) {
-                    return {
+                    resolve({
                         success: false,
                         error: `Could not find component index for setting property`
-                    };
+                    });
+                    return;
                 }
-                
+
                 // 构建正确的属性路径
                 let propertyPath = `__comps__.${rawComponentIndex}.${property}`;
-                
+
+                // Track UITransform size before/after spriteFrame assignment
+                // Cocos engine may auto-resize the node to sprite's original dimensions
+                let sizeBeforeSpriteFrame: { width: number; height: number } | null = null;
+                const isSpriteFrameProperty = (finalPropertyType === 'spriteFrame' ||
+                    (property === 'spriteFrame' && componentType === 'cc.Sprite'));
+
+                if (isSpriteFrameProperty) {
+                    try {
+                        // Find UITransform component to capture current size
+                        for (let i = 0; i < rawNodeData.__comps__.length; i++) {
+                            const comp = rawNodeData.__comps__[i] as any;
+                            const compType = comp.__type__ || comp.cid || comp.type || '';
+                            if (compType === 'cc.UITransform') {
+                                const compValue = comp.value || comp;
+                                const wProp = compValue.width || compValue._contentSize?.value?.width;
+                                const hProp = compValue.height || compValue._contentSize?.value?.height;
+                                const w = typeof wProp === 'object' ? wProp.value : wProp;
+                                const h = typeof hProp === 'object' ? hProp.value : hProp;
+                                if (w !== undefined && h !== undefined) {
+                                    sizeBeforeSpriteFrame = { width: Number(w), height: Number(h) };
+                                }
+                                break;
+                            }
+                        }
+                    } catch {}
+                }
+
                 // 特殊处理资源类属性
-                if (finalPropertyType === 'asset' || finalPropertyType === 'spriteFrame' || finalPropertyType === 'prefab' || 
+                if (finalPropertyType === 'asset' || finalPropertyType === 'spriteFrame' || finalPropertyType === 'prefab' ||
                     (propertyInfo.type === 'asset' && finalPropertyType === 'string')) {
-                    
-                    console.log(`[ComponentTools] Setting asset reference:`, {
-                        value: processedValue,
-                        property: property,
-                        propertyType: finalPropertyType,
-                        path: propertyPath
-                    });
-                    
+
                     // Determine asset type based on property name
+                    const propLower = property.toLowerCase();
                     let assetType = 'cc.SpriteFrame'; // default
-                    if (property.toLowerCase().includes('texture')) {
+                    if (propLower.includes('texture')) {
                         assetType = 'cc.Texture2D';
-                    } else if (property.toLowerCase().includes('material')) {
+                    } else if (propLower.includes('material')) {
                         assetType = 'cc.Material';
-                    } else if (property.toLowerCase().includes('font')) {
+                    } else if (propLower.includes('font')) {
                         assetType = 'cc.Font';
-                    } else if (property.toLowerCase().includes('clip')) {
+                    } else if (propLower === '_clips' || propLower === 'clips' || propLower.includes('animationclip') || propLower.includes('animation')) {
+                        assetType = 'cc.AnimationClip';
+                    } else if (propLower.includes('audioclip') || propLower === 'clip' || propLower === '_clip') {
                         assetType = 'cc.AudioClip';
                     } else if (finalPropertyType === 'prefab') {
                         assetType = 'cc.Prefab';
                     }
-                    
-                    await Editor.Message.request('scene', 'set-property', {
-                        uuid: nodeUuid,
-                        path: propertyPath,
-                        dump: { 
-                            value: processedValue,
-                            type: assetType
+
+                    const assetTypeForResolver: Record<string, any> = {
+                        'cc.SpriteFrame': 'spriteFrame', 'cc.Texture2D': 'texture',
+                        'cc.Prefab': 'prefab', 'cc.AudioClip': 'audio',
+                        'cc.Material': 'material', 'cc.Font': 'font',
+                        'cc.AnimationClip': 'animation',
+                    };
+
+                    // Handle array of asset references (e.g. _clips: ["db://...", "db://..."])
+                    if (Array.isArray(processedValue)) {
+                        const resolvedArray: any[] = [];
+                        const resolverType = (assetTypeForResolver[assetType] || 'auto') as any;
+                        for (let idx = 0; idx < processedValue.length; idx++) {
+                            const item = processedValue[idx];
+                            if (typeof item === 'string') {
+                                const ref = await resolveAssetRef(item, resolverType);
+                                if (ref.error) {
+                                    return { success: false, error: `Failed to resolve asset "${item}": ${ref.error}` };
+                                }
+                                if (!ref.uuid) {
+                                    return { success: false, error: `Asset "${item}" resolved but UUID is empty. Try using cocos_asset(action:"query_uuid") to find the correct path.` };
+                                }
+                                resolvedArray.push({
+                                    type: assetType,
+                                    value: { uuid: ref.uuid },
+                                    name: String(idx)
+                                });
+                            } else if (item && typeof item === 'object' && item.uuid) {
+                                resolvedArray.push({
+                                    type: assetType,
+                                    value: { uuid: item.uuid },
+                                    name: String(idx)
+                                });
+                            } else {
+                                return { success: false, error: `Invalid asset array item at index ${idx}: expected a string (db:// path or UUID) or {uuid: "..."}` };
+                            }
                         }
-                    });
+                        await Editor.Message.request('scene', 'set-property', {
+                            uuid: nodeUuid,
+                            path: propertyPath,
+                            dump: {
+                                type: assetType,
+                                isArray: true,
+                                value: resolvedArray
+                            }
+                        });
+                    } else {
+                        // Single asset reference
+                        if (processedValue && typeof processedValue === 'string') {
+                            const ref = await resolveAssetRef(processedValue, assetTypeForResolver[assetType] || 'auto');
+                            if (ref.error) {
+                                return { success: false, error: ref.error };
+                            }
+                            processedValue = ref.uuid;
+                        }
+
+                        await Editor.Message.request('scene', 'set-property', {
+                            uuid: nodeUuid,
+                            path: propertyPath,
+                            dump: {
+                                value: processedValue,
+                                type: assetType
+                            }
+                        });
+                    }
                 } else if (componentType === 'cc.UITransform' && (property === '_contentSize' || property === 'contentSize')) {
                     // Special handling for UITransform contentSize - set width and height separately
                     // FIXED: Use proper null checking instead of || which treats 0 as falsy
                     const width = value.width !== undefined ? Number(value.width) : 100;
                     const height = value.height !== undefined ? Number(value.height) : 100;
-                    
+
                     // Set width first
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: `__comps__.${rawComponentIndex}.width`,
                         dump: { value: width }
                     });
-                    
+
                     // Then set height
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
@@ -1079,21 +1416,21 @@ export class ComponentTools implements ToolExecutor {
                     // FIXED: Use proper null checking instead of || which treats 0 as falsy
                     const anchorX = value.x !== undefined ? Number(value.x) : 0.5;
                     const anchorY = value.y !== undefined ? Number(value.y) : 0.5;
-                    
+
                     // Set anchorX first
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: `__comps__.${rawComponentIndex}.anchorX`,
                         dump: { value: anchorX }
                     });
-                    
-                    // Then set anchorY  
+
+                    // Then set anchorY
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: `__comps__.${rawComponentIndex}.anchorY`,
                         dump: { value: anchorY }
                     });
-                } else if (propertyType === 'color' && processedValue && typeof processedValue === 'object') {
+                } else if (finalPropertyType === 'color' && processedValue && typeof processedValue === 'object') {
                     // 特殊处理颜色属性，确保RGBA值正确
                     // Cocos Creator颜色值范围是0-255
                     const colorValue = {
@@ -1102,99 +1439,99 @@ export class ComponentTools implements ToolExecutor {
                         b: Math.min(255, Math.max(0, Number(processedValue.b) || 0)),
                         a: processedValue.a !== undefined ? Math.min(255, Math.max(0, Number(processedValue.a))) : 255
                     };
-                    
-                    console.log(`[ComponentTools] Setting color value:`, colorValue);
-                    
+
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: propertyPath,
-                        dump: { 
+                        dump: {
                             value: colorValue,
                             type: 'cc.Color'
                         }
                     });
-                } else if (propertyType === 'vec3' && processedValue && typeof processedValue === 'object') {
+                } else if (finalPropertyType === 'vec3' && processedValue && typeof processedValue === 'object') {
                     // 特殊处理Vec3属性
                     const vec3Value = {
                         x: Number(processedValue.x) || 0,
                         y: Number(processedValue.y) || 0,
                         z: Number(processedValue.z) || 0
                     };
-                    
+
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: propertyPath,
-                        dump: { 
+                        dump: {
                             value: vec3Value,
                             type: 'cc.Vec3'
                         }
                     });
-                } else if (propertyType === 'vec2' && processedValue && typeof processedValue === 'object') {
+                } else if (finalPropertyType === 'vec2' && processedValue && typeof processedValue === 'object') {
                     // 特殊处理Vec2属性
                     const vec2Value = {
                         x: Number(processedValue.x) || 0,
                         y: Number(processedValue.y) || 0
                     };
-                    
+
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: propertyPath,
-                        dump: { 
+                        dump: {
                             value: vec2Value,
                             type: 'cc.Vec2'
                         }
                     });
-                } else if (propertyType === 'size' && processedValue && typeof processedValue === 'object') {
+                } else if (finalPropertyType === 'size' && processedValue && typeof processedValue === 'object') {
                     // 特殊处理Size属性
                     const sizeValue = {
                         width: Number(processedValue.width) || 0,
                         height: Number(processedValue.height) || 0
                     };
-                    
+
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: propertyPath,
-                        dump: { 
+                        dump: {
                             value: sizeValue,
                             type: 'cc.Size'
                         }
                     });
-                } else if (propertyType === 'node' && processedValue && typeof processedValue === 'object' && 'uuid' in processedValue) {
-                    // 特殊处理节点引用
-                    console.log(`[ComponentTools] Setting node reference with UUID: ${processedValue.uuid}`);
+                } else if (finalPropertyType === 'node' && processedValue && typeof processedValue === 'object' && 'uuid' in processedValue) {
+                    // 节点引用：使用 dump: { type: 'cc.Node', value: { uuid: '...' } }
+                    // 与编辑器 Inspector 中手动赋值的格式一致
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: propertyPath,
-                        dump: { 
-                            value: processedValue,
-                            type: 'cc.Node'
+                        dump: {
+                            type: 'cc.Node',
+                            value: processedValue
                         }
                     });
-                } else if (propertyType === 'component' && typeof processedValue === 'string') {
+                } else if (finalPropertyType === 'component' && typeof processedValue === 'string') {
                     // 特殊处理组件引用：通过节点UUID找到组件的__id__
                     const targetNodeUuid = processedValue;
                     console.log(`[ComponentTools] Setting component reference - finding component on node: ${targetNodeUuid}`);
-                    
+
                     // 从当前组件的属性元数据中获取期望的组件类型
                     let expectedComponentType = '';
-                    
+
                     // 获取当前组件的详细信息，包括属性元数据
                     const currentComponentInfo = await this.getComponentInfo(nodeUuid, componentType);
                     if (currentComponentInfo.success && currentComponentInfo.data?.properties?.[property]) {
                         const propertyMeta = currentComponentInfo.data.properties[property];
-                        
+
                         // 从属性元数据中提取组件类型信息
                         if (propertyMeta && typeof propertyMeta === 'object') {
-                            // 检查是否有type字段指示组件类型
-                            if (propertyMeta.type) {
+                            // 检查是否有type字段指示组件类型（跳过 "Unknown" — Cocos 对自定义脚本属性常返回此值）
+                            if (propertyMeta.type && propertyMeta.type !== 'Unknown' && propertyMeta.type !== 'unknown') {
                                 expectedComponentType = propertyMeta.type;
                             } else if (propertyMeta.ctor) {
                                 // 有些属性可能使用ctor字段
                                 expectedComponentType = propertyMeta.ctor;
-                            } else if (propertyMeta.extends && Array.isArray(propertyMeta.extends)) {
-                                // 检查extends数组，通常第一个是最具体的类型
+                            }
+                            // 如果 type 为 Unknown 或未能确定，从 extends 继承链提取基类类型
+                            if (!expectedComponentType && propertyMeta.extends && Array.isArray(propertyMeta.extends)) {
+                                // extends 数组从最具体到最通用排列，取第一个有意义的类型
                                 for (const extendType of propertyMeta.extends) {
-                                    if (extendType.startsWith('cc.') && extendType !== 'cc.Component' && extendType !== 'cc.Object') {
+                                    if (extendType.startsWith('cc.') && extendType !== 'cc.Object') {
                                         expectedComponentType = extendType;
                                         break;
                                     }
@@ -1202,64 +1539,58 @@ export class ComponentTools implements ToolExecutor {
                             }
                         }
                     }
-                    
+
                     if (!expectedComponentType) {
                         throw new Error(`Unable to determine required component type for property '${property}' on component '${componentType}'. Property metadata may not contain type information.`);
                     }
-                    
+
                     console.log(`[ComponentTools] Detected required component type: ${expectedComponentType} for property: ${property}`);
-                    
+
                     try {
                         // 获取目标节点的组件信息
                         const targetNodeData = await Editor.Message.request('scene', 'query-node', targetNodeUuid);
                         if (!targetNodeData || !targetNodeData.__comps__) {
                             throw new Error(`Target node ${targetNodeUuid} not found or has no components`);
                         }
-                        
+
                         // 打印目标节点的组件概览
                         console.log(`[ComponentTools] Target node ${targetNodeUuid} has ${targetNodeData.__comps__.length} components:`);
                         targetNodeData.__comps__.forEach((comp: any, index: number) => {
                             const sceneId = comp.value && comp.value.uuid && comp.value.uuid.value ? comp.value.uuid.value : 'unknown';
                             console.log(`[ComponentTools] Component ${index}: ${comp.type} (scene_id: ${sceneId})`);
                         });
-                        
-                        // 查找对应的组件
+
+                        // 查找对应的组件（支持继承匹配：expectedComponentType 可能是基类如 cc.UIRenderer）
                         let targetComponent = null;
                         let componentId: string | null = null;
-                        
-                        // 在目标节点的_components数组中查找指定类型的组件
-                        // 注意：__comps__和_components的索引是对应的
-                        console.log(`[ComponentTools] Searching for component type: ${expectedComponentType}`);
-                        
+                        let matchedComponentType = ''; // 实际匹配到的组件类型（用于 dump.type）
+
+                        console.log(`[ComponentTools] Searching for component type: ${expectedComponentType} (inheritance-aware)`);
+
                         for (let i = 0; i < targetNodeData.__comps__.length; i++) {
                             const comp = targetNodeData.__comps__[i] as any;
                             console.log(`[ComponentTools] Checking component ${i}: type=${comp.type}, target=${expectedComponentType}`);
-                            
-                            if (comp.type === expectedComponentType) {
+
+                            // 精确匹配或继承匹配（如 cc.Label 匹配 cc.UIRenderer）
+                            if (comp.type === expectedComponentType || isComponentMatch(comp.type, expectedComponentType)) {
                                 targetComponent = comp;
-                                console.log(`[ComponentTools] Found matching component at index ${i}: ${comp.type}`);
-                                
+                                matchedComponentType = comp.type;
+                                console.log(`[ComponentTools] Found matching component at index ${i}: ${comp.type} (expected: ${expectedComponentType})`);
+
                                 // 从组件的value.uuid.value中获取组件在场景中的ID
                                 if (comp.value && comp.value.uuid && comp.value.uuid.value) {
                                     componentId = comp.value.uuid.value;
-                                    console.log(`[ComponentTools] Got componentId from comp.value.uuid.value: ${componentId}`);
                                 } else {
-                                    console.log(`[ComponentTools] Component structure:`, {
-                                        hasValue: !!comp.value,
-                                        hasUuid: !!(comp.value && comp.value.uuid),
-                                        hasUuidValue: !!(comp.value && comp.value.uuid && comp.value.uuid.value),
-                                        uuidStructure: comp.value ? comp.value.uuid : 'No value'
-                                    });
                                     throw new Error(`Unable to extract component ID from component structure`);
                                 }
-                                
+
                                 break;
                             }
                         }
-                        
+
                         if (!targetComponent) {
                             // 如果没找到，列出可用组件让用户了解，显示场景中的真实ID
-                            const availableComponents = targetNodeData.__comps__.map((comp: any, index: number) => {
+                            const availableComponents = targetNodeData.__comps__.map((comp: any) => {
                                 let sceneId = 'unknown';
                                 // 从组件的value.uuid.value获取场景ID
                                 if (comp.value && comp.value.uuid && comp.value.uuid.value) {
@@ -1269,41 +1600,165 @@ export class ComponentTools implements ToolExecutor {
                             });
                             throw new Error(`Component type '${expectedComponentType}' not found on node ${targetNodeUuid}. Available components: ${availableComponents.join(', ')}`);
                         }
-                        
-                        console.log(`[ComponentTools] Found component ${expectedComponentType} with scene ID: ${componentId} on node ${targetNodeUuid}`);
-                        
+
+                        console.log(`[ComponentTools] Found component ${matchedComponentType} (expected: ${expectedComponentType}) with scene ID: ${componentId} on node ${targetNodeUuid}`);
+
                         // 更新期望值为实际的组件ID对象格式，用于后续验证
                         if (componentId) {
                             actualExpectedValue = { uuid: componentId };
                         }
-                        
-                        // 尝试使用与节点/资源引用相同的格式：{uuid: componentId}
-                        // 测试看是否能正确设置组件引用
+
+                        // 设置组件引用：使用实际组件类型（如 cc.Label），不是基类（如 cc.UIRenderer）
+                        // 与编辑器 Inspector 中手动赋值的格式一致
+                        console.log(`[ComponentTools] Setting component ref with type: ${matchedComponentType}, componentId: ${componentId}`);
                         await Editor.Message.request('scene', 'set-property', {
                             uuid: nodeUuid,
                             path: propertyPath,
-                            dump: { 
-                                value: { uuid: componentId },  // 使用对象格式，像节点/资源引用一样
-                                type: expectedComponentType
+                            dump: {
+                                type: matchedComponentType,
+                                value: { uuid: componentId }
                             }
                         });
-                        
+
                     } catch (error) {
                         console.error(`[ComponentTools] Error setting component reference:`, error);
                         throw error;
                     }
-                } else if (propertyType === 'nodeArray' && Array.isArray(processedValue)) {
-                    // 特殊处理节点数组 - 保持预处理的格式
-                    console.log(`[ComponentTools] Setting node array:`, processedValue);
-                    
+                } else if (finalPropertyType === 'nodeArray' && Array.isArray(processedValue)) {
+                    // 节点数组：需要完整的属性描述符格式（与编辑器 Inspector 一致）
+
+                    // 从属性元数据获取 elementTypeData 作为模板
+                    let elemTemplate: any = {
+                        default: null, type: 'cc.Node', readonly: false,
+                        visible: true, animatable: true, extends: ['cc.Object']
+                    };
+                    try {
+                        const compInfoForArr = await this.getComponentInfo(nodeUuid, componentType);
+                        if (compInfoForArr.success && compInfoForArr.data?.properties?.[property]) {
+                            const metaArr = compInfoForArr.data.properties[property];
+                            if (metaArr.elementTypeData) {
+                                const { value: _v, name: _n, path: _p, groups: _g, ...rest } = metaArr.elementTypeData;
+                                elemTemplate = { ...elemTemplate, ...rest };
+                            }
+                        }
+                    } catch {}
+
+                    const nodeArrayDump = processedValue.map((item: any, idx: number) => ({
+                        ...elemTemplate,
+                        value: item,  // {uuid: "..."}
+                        name: String(idx)
+                    }));
+
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: propertyPath,
-                        dump: { 
-                            value: processedValue  // 保持 [{uuid: "..."}, {uuid: "..."}] 格式
+                        dump: {
+                            type: 'cc.Node',
+                            isArray: true,
+                            value: nodeArrayDump
                         }
                     });
-                } else if (propertyType === 'colorArray' && Array.isArray(processedValue)) {
+                } else if (finalPropertyType === 'componentArray' && Array.isArray(processedValue)) {
+                    // 特殊处理组件数组：每个元素是已解析的节点UUID，需要找到对应组件
+                    console.log(`[ComponentTools] Setting component array for ${property}`);
+
+                    // 从属性元数据获取期望的组件类型
+                    let expectedCompType = '';
+                    const compInfo = await this.getComponentInfo(nodeUuid, componentType);
+                    if (compInfo.success && compInfo.data?.properties?.[property]) {
+                        const meta = compInfo.data.properties[property];
+                        if (meta && typeof meta === 'object') {
+                            if (meta.elementTypeData?.type && meta.elementTypeData.type !== 'Unknown')
+                                expectedCompType = meta.elementTypeData.type;
+                            if (!expectedCompType && meta.type && meta.type !== 'Unknown' && meta.type !== 'Array')
+                                expectedCompType = meta.type;
+                            if (!expectedCompType && Array.isArray(meta.extends)) {
+                                for (const ext of meta.extends) {
+                                    if (ext.startsWith('cc.') && ext !== 'cc.Object') { expectedCompType = ext; break; }
+                                }
+                            }
+                        }
+                    }
+                    // 回退：从属性描述符获取
+                    if (!expectedCompType) {
+                        try {
+                            const rawNodeData2 = await Editor.Message.request('scene', 'query-node', nodeUuid);
+                            if (rawNodeData2?.__comps__) {
+                                for (let ci = 0; ci < rawNodeData2.__comps__.length; ci++) {
+                                    const comp = rawNodeData2.__comps__[ci] as any;
+                                    const compType = comp.__type__ || comp.cid || comp.type || '';
+                                    if (compType === componentType) {
+                                        const desc = this.findPropertyDescriptor(comp, property);
+                                        if (desc) {
+                                            if (desc.elementTypeData?.type) expectedCompType = desc.elementTypeData.type;
+                                            if (!expectedCompType && Array.isArray(desc.value) && desc.value.length > 0 && desc.value[0]?.type) {
+                                                expectedCompType = desc.value[0].type;
+                                            }
+                                            if (!expectedCompType && desc.extends?.length) {
+                                                for (const ext of desc.extends) {
+                                                    if (ext.startsWith('cc.') && ext !== 'cc.Object') { expectedCompType = ext; break; }
+                                                }
+                                            }
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+                        } catch {}
+                    }
+                    if (!expectedCompType) throw new Error(`Cannot determine component type for array property '${property}'`);
+
+                    console.log(`[ComponentTools] Component array: expected type=${expectedCompType}`);
+
+                    // 从属性元数据获取 elementTypeData 作为模板
+                    let compElemTemplate: any = {
+                        default: null, type: expectedCompType, readonly: false,
+                        visible: true, animatable: true, extends: ['cc.Component', 'cc.Object']
+                    };
+                    try {
+                        const compInfoForCompArr = await this.getComponentInfo(nodeUuid, componentType);
+                        if (compInfoForCompArr.success && compInfoForCompArr.data?.properties?.[property]) {
+                            const metaCompArr = compInfoForCompArr.data.properties[property];
+                            if (metaCompArr.elementTypeData) {
+                                const { value: _v, name: _n, path: _p, groups: _g, ...rest } = metaCompArr.elementTypeData;
+                                compElemTemplate = { ...compElemTemplate, ...rest };
+                            }
+                        }
+                    } catch {}
+
+                    const compDumpArr: any[] = [];
+                    for (const targetUuid of processedValue) {
+                        const nd = await Editor.Message.request('scene', 'query-node', targetUuid);
+                        if (!nd?.__comps__) throw new Error(`Node ${targetUuid} not found or has no components`);
+                        let found = false;
+                        for (const comp of (nd.__comps__ as any[])) {
+                            if (comp.type === expectedCompType || isComponentMatch(comp.type, expectedCompType)) {
+                                const cid = (comp as any).value?.uuid?.value;
+                                if (!cid) throw new Error(`Cannot extract component ID from node ${targetUuid}`);
+                                compDumpArr.push({
+                                    ...compElemTemplate,
+                                    value: { uuid: cid },
+                                    name: String(compDumpArr.length)
+                                });
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found) {
+                            const avail = nd.__comps__.map((c: any) => c.type).join(', ');
+                            throw new Error(`'${expectedCompType}' not found on node ${targetUuid}. Available: ${avail}`);
+                        }
+                    }
+                    await Editor.Message.request('scene', 'set-property', {
+                        uuid: nodeUuid, path: propertyPath,
+                        dump: {
+                            type: expectedCompType,
+                            isArray: true,
+                            value: compDumpArr
+                        }
+                    });
+                    actualExpectedValue = compDumpArr;
+                } else if (finalPropertyType === 'colorArray' && Array.isArray(processedValue)) {
                     // 特殊处理颜色数组
                     const colorArrayValue = processedValue.map((item: any) => {
                         if (item && typeof item === 'object' && 'r' in item) {
@@ -1317,13 +1772,33 @@ export class ComponentTools implements ToolExecutor {
                             return { r: 255, g: 255, b: 255, a: 255 };
                         }
                     });
-                    
+
                     await Editor.Message.request('scene', 'set-property', {
                         uuid: nodeUuid,
                         path: propertyPath,
-                        dump: { 
+                        dump: {
                             value: colorArrayValue,
                             type: 'cc.Color'
+                        }
+                    });
+                } else if ((finalPropertyType === 'vec2Array' || finalPropertyType === 'vec3Array') && Array.isArray(processedValue)) {
+                    // 结构体数组（Vec2[]/Vec3[]）：需要 isArray + 元素类型信息
+                    const vecType = finalPropertyType === 'vec2Array' ? 'cc.Vec2' : 'cc.Vec3';
+                    const vecArrayDump = processedValue.map((item: any, idx: number) => ({
+                        type: vecType,
+                        readonly: false,
+                        visible: true,
+                        value: item,
+                        name: String(idx)
+                    }));
+
+                    await Editor.Message.request('scene', 'set-property', {
+                        uuid: nodeUuid,
+                        path: propertyPath,
+                        dump: {
+                            type: vecType,
+                            isArray: true,
+                            value: vecArrayDump
                         }
                     });
                 } else {
@@ -1334,33 +1809,72 @@ export class ComponentTools implements ToolExecutor {
                         dump: { value: processedValue }
                     });
                 }
-                
+
                 // Step 5: 等待Editor完成更新，然后验证设置结果
-                await new Promise(r => setTimeout(r, 200)); // 等待200ms让Editor完成更新
+                await new Promise(resolve => setTimeout(resolve, 200)); // 等待200ms让Editor完成更新
 
                 const verification = await this.verifyPropertyChange(nodeUuid, componentType, property, originalValue, actualExpectedValue);
 
-                return {
+                // Detect UITransform size change after spriteFrame assignment
+                let sizeChangeInfo: any = undefined;
+                if (isSpriteFrameProperty && sizeBeforeSpriteFrame) {
+                    try {
+                        const afterNodeData = await Editor.Message.request('scene', 'query-node', nodeUuid);
+                        if (afterNodeData?.__comps__) {
+                            for (let i = 0; i < afterNodeData.__comps__.length; i++) {
+                                const comp = afterNodeData.__comps__[i] as any;
+                                const compType = comp.__type__ || comp.cid || comp.type || '';
+                                if (compType === 'cc.UITransform') {
+                                    const compValue = comp.value || comp;
+                                    const wProp = compValue.width || compValue._contentSize?.value?.width;
+                                    const hProp = compValue.height || compValue._contentSize?.value?.height;
+                                    const w = typeof wProp === 'object' ? wProp.value : wProp;
+                                    const h = typeof hProp === 'object' ? hProp.value : hProp;
+                                    if (w !== undefined && h !== undefined) {
+                                        const sizeAfter = { width: Number(w), height: Number(h) };
+                                        const changed = sizeAfter.width !== sizeBeforeSpriteFrame.width ||
+                                            sizeAfter.height !== sizeBeforeSpriteFrame.height;
+                                        sizeChangeInfo = {
+                                            sizeBefore: sizeBeforeSpriteFrame,
+                                            sizeAfter,
+                                            sizeChanged: changed
+                                        };
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    } catch {}
+                }
+
+                let message = `Successfully set ${componentType}.${property}`;
+                if (sizeChangeInfo?.sizeChanged) {
+                    message += `. ⚠ Node size changed from ${sizeChangeInfo.sizeBefore.width}x${sizeChangeInfo.sizeBefore.height} to ${sizeChangeInfo.sizeAfter.width}x${sizeChangeInfo.sizeAfter.height} (sprite auto-resize). Use cocos_component(action:"set_property", componentType:"cc.UITransform", property:"contentSize", value:{width:W,height:H}, propertyType:"size") to restore desired size.`;
+                }
+
+                resolve({
                     success: true,
-                    message: `Successfully set ${componentType}.${property}`,
+                    message,
                     data: {
                         nodeUuid,
                         componentType,
                         property,
                         actualValue: verification.actualValue,
-                        changeVerified: verification.verified
+                        changeVerified: verification.verified,
+                        ...(sizeChangeInfo ? { sizeChangeInfo } : {})
                     }
-                };
+                });
 
-        } catch (error: any) {
-            console.error(`[ComponentTools] Error setting property:`, error);
-            return {
-                success: false,
-                error: `Failed to set property: ${error.message}`
-            };
-        }
+            } catch (error: any) {
+                console.error(`[ComponentTools] Error setting property:`, error);
+                resolve({
+                    success: false,
+                    error: `Failed to set property: ${error.message}`,
+                    instruction: guideHint('component', 'set_property')
+                });
+            }
+        });
     }
-
 
     private async getAvailableComponents(category: string = 'all'): Promise<ToolResponse> {
         const componentCategories: Record<string, string[]> = {
@@ -1376,7 +1890,7 @@ export class ComponentTools implements ToolExecutor {
         };
 
         let components: string[] = [];
-        
+
         if (category === 'all') {
             for (const cat in componentCategories) {
                 components = components.concat(componentCategories[cat]);
@@ -1394,35 +1908,56 @@ export class ComponentTools implements ToolExecutor {
         };
     }
 
+    /**
+     * 从组件数据中查找属性的完整描述对象（包含 type, extends 等元数据）
+     */
+    private findPropertyDescriptor(component: any, propertyName: string): any {
+        // 从 properties 中查找
+        if (component.properties && typeof component.properties === 'object') {
+            // 检查 properties.value 结构
+            if (component.properties.value && typeof component.properties.value === 'object') {
+                const prop = component.properties.value[propertyName];
+                if (prop && typeof prop === 'object') return prop;
+            }
+            // 直接从 properties 查找
+            const prop = component.properties[propertyName];
+            if (prop && typeof prop === 'object') return prop;
+        }
+        // 直接属性
+        const directProp = component[propertyName];
+        if (directProp && typeof directProp === 'object' && 'type' in directProp) return directProp;
+        return null;
+    }
+
     private isValidPropertyDescriptor(propData: any): boolean {
         // 检查是否是有效的属性描述对象
         if (typeof propData !== 'object' || propData === null) {
             return false;
         }
-        
+
         try {
             const keys = Object.keys(propData);
-            
+
             // 避免遍历简单的数值对象（如 {width: 200, height: 150}）
             const isSimpleValueObject = keys.every(key => {
                 const value = propData[key];
                 return typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean';
             });
-            
+
             if (isSimpleValueObject) {
                 return false;
             }
-            
+
             // 检查是否包含属性描述符的特征字段，不使用'in'操作符
             const hasName = keys.includes('name');
             const hasValue = keys.includes('value');
             const hasType = keys.includes('type');
             const hasDisplayName = keys.includes('displayName');
             const hasReadonly = keys.includes('readonly');
-            
+
             // 必须包含name或value字段，且通常还有type字段
             const hasValidStructure = (hasName || hasValue) && (hasType || hasDisplayName || hasReadonly);
-            
+
             // 额外检查：如果有default字段且结构复杂，避免深度遍历
             if (keys.includes('default') && propData.default && typeof propData.default === 'object') {
                 const defaultKeys = Object.keys(propData.default);
@@ -1431,7 +1966,7 @@ export class ComponentTools implements ToolExecutor {
                     return hasValidStructure;
                 }
             }
-            
+
             return hasValidStructure;
         } catch (error) {
             console.warn(`[isValidPropertyDescriptor] Error checking property descriptor:`, error);
@@ -1444,14 +1979,14 @@ export class ComponentTools implements ToolExecutor {
         const availableProperties: string[] = [];
         let propertyValue: any = undefined;
         let propertyExists = false;
-        
+
         // 尝试多种方式查找属性：
         // 1. 直接属性访问
         if (Object.prototype.hasOwnProperty.call(component, propertyName)) {
             propertyValue = component[propertyName];
             propertyExists = true;
         }
-        
+
         // 2. 从嵌套结构中查找 (如从测试数据看到的复杂结构)
         if (!propertyExists && component.properties && typeof component.properties === 'object') {
             // 首先检查properties.value是否存在（这是我们在getComponents中看到的结构）
@@ -1497,7 +2032,7 @@ export class ComponentTools implements ToolExecutor {
                 }
             }
         }
-        
+
         // 3. 从直接属性中提取简单属性名
         if (availableProperties.length === 0) {
             for (const key of Object.keys(component)) {
@@ -1506,7 +2041,7 @@ export class ComponentTools implements ToolExecutor {
                 }
             }
         }
-        
+
         if (!propertyExists) {
             return {
                 exists: false,
@@ -1515,72 +2050,184 @@ export class ComponentTools implements ToolExecutor {
                 originalValue: undefined
             };
         }
-        
+
         let type = 'unknown';
-        
-        // 智能类型检测
-        if (Array.isArray(propertyValue)) {
-            // 数组类型检测
-            if (propertyName.toLowerCase().includes('node')) {
-                type = 'nodeArray';
-            } else if (propertyName.toLowerCase().includes('color')) {
-                type = 'colorArray';
-            } else {
-                type = 'array';
+
+        // 优先使用属性元数据中的 type 字段来判断类型
+        // 属性描述对象中的 type 字段精确指示了属性的实际类型
+        let metadataType = '';
+        let metadataExtends: string[] = [];
+        try {
+            // 从属性描述中获取元数据类型
+            const propDescriptor = this.findPropertyDescriptor(component, propertyName);
+            if (propDescriptor && propDescriptor.type) {
+                metadataType = propDescriptor.type;
             }
-        } else if (typeof propertyValue === 'string') {
-            // Check if property name suggests it's an asset
-            if (['spriteFrame', 'texture', 'material', 'font', 'clip', 'prefab'].includes(propertyName.toLowerCase())) {
-                type = 'asset';
-            } else {
-                type = 'string';
+            if (propDescriptor && propDescriptor.extends && Array.isArray(propDescriptor.extends)) {
+                metadataExtends = propDescriptor.extends;
             }
-        } else if (typeof propertyValue === 'number') {
-            type = 'number';
-        } else if (typeof propertyValue === 'boolean') {
-            type = 'boolean';
-        } else if (propertyValue && typeof propertyValue === 'object') {
-            try {
-                const keys = Object.keys(propertyValue);
-                if (keys.includes('r') && keys.includes('g') && keys.includes('b')) {
-                    type = 'color';
-                } else if (keys.includes('x') && keys.includes('y')) {
-                    type = propertyValue.z !== undefined ? 'vec3' : 'vec2';
-                } else if (keys.includes('width') && keys.includes('height')) {
-                    type = 'size';
-                } else if (keys.includes('uuid') || keys.includes('__uuid__')) {
-                    // 检查是否是节点引用（通过属性名或__id__属性判断）
-                    if (propertyName.toLowerCase().includes('node') || 
-                        propertyName.toLowerCase().includes('target') ||
-                        keys.includes('__id__')) {
-                        type = 'node';
-                    } else {
-                        type = 'asset';
-                    }
-                } else if (keys.includes('__id__')) {
-                    // 节点引用特征
-                    type = 'node';
-                } else {
-                    type = 'object';
-                }
-            } catch (error) {
-                console.warn(`[analyzeProperty] Error checking property type for: ${JSON.stringify(propertyValue)}`);
-                type = 'object';
-            }
-        } else if (propertyValue === null || propertyValue === undefined) {
-            // For null/undefined values, check property name to determine type
-            if (['spriteFrame', 'texture', 'material', 'font', 'clip', 'prefab'].includes(propertyName.toLowerCase())) {
-                type = 'asset';
-            } else if (propertyName.toLowerCase().includes('node') || 
-                      propertyName.toLowerCase().includes('target')) {
+        } catch (e) {
+            // 忽略元数据查找错误，回退到值检测
+        }
+
+        // 已知的组件类型列表（继承自 cc.Component 的类型）
+        const knownComponentTypes = [
+            'cc.Label', 'cc.Sprite', 'cc.Button', 'cc.Widget', 'cc.Layout',
+            'cc.RichText', 'cc.EditBox', 'cc.ScrollView', 'cc.ProgressBar',
+            'cc.Toggle', 'cc.Slider', 'cc.ScrollBar', 'cc.PageView',
+            'cc.Animation', 'cc.Camera', 'cc.Canvas', 'cc.UITransform',
+            'cc.UIOpacity', 'cc.Mask', 'cc.Graphics', 'cc.AudioSource',
+            'cc.SkeletalAnimation', 'cc.ParticleSystem2D', 'cc.VideoPlayer',
+            'cc.RigidBody2D', 'cc.BoxCollider2D', 'cc.CircleCollider2D',
+        ];
+
+        // 已知的资源类型
+        const knownAssetTypes = [
+            'cc.SpriteFrame', 'cc.Texture2D', 'cc.Material', 'cc.Font',
+            'cc.AudioClip', 'cc.Prefab', 'cc.SpriteAtlas', 'cc.Script',
+            'cc.JsonAsset', 'cc.TextAsset', 'cc.AnimationClip',
+        ];
+
+        // 根据元数据类型映射
+        if (metadataType) {
+            if (metadataType === 'cc.Node') {
                 type = 'node';
-            } else if (propertyName.toLowerCase().includes('component')) {
+            } else if (knownComponentTypes.includes(metadataType) ||
+                       metadataExtends.includes('cc.Component') ||
+                       metadataExtends.includes('cc.UIRenderer') ||
+                       metadataExtends.includes('cc.Renderer')) {
                 type = 'component';
-            } else {
-                type = 'unknown';
+            } else if (knownAssetTypes.includes(metadataType) ||
+                       metadataExtends.includes('cc.Asset')) {
+                // 细分资源类型
+                if (metadataType === 'cc.SpriteFrame') type = 'spriteFrame';
+                else if (metadataType === 'cc.Prefab') type = 'prefab';
+                else type = 'asset';
+            } else if (metadataType === 'cc.Color') {
+                type = 'color';
+            } else if (metadataType === 'cc.Vec3') {
+                type = 'vec3';
+            } else if (metadataType === 'cc.Vec2') {
+                type = 'vec2';
+            } else if (metadataType === 'cc.Size') {
+                type = 'size';
+            } else if (metadataType === 'Number') {
+                type = 'number';
+            } else if (metadataType === 'String') {
+                type = 'string';
+            } else if (metadataType === 'Boolean') {
+                type = 'boolean';
+            } else if (metadataType === 'Enum') {
+                type = 'number'; // enum 作为数值处理
             }
         }
-        
+
+        // Array upgrade: if metadata determined a scalar type but value is array, upgrade to array type
+        if (type !== 'unknown' && Array.isArray(propertyValue)) {
+            if (type === 'node') type = 'nodeArray';
+            else if (type === 'component') type = 'componentArray';
+            else if (type === 'vec2') type = 'vec2Array';
+            else if (type === 'vec3') type = 'vec3Array';
+            else if (type === 'color') type = 'colorArray';
+        }
+
+        // 如果元数据未能确定类型，回退到值推断
+        if (type === 'unknown') {
+            // 智能类型检测
+            if (Array.isArray(propertyValue)) {
+                // 优先从元数据判断元素类型
+                let elementType = '';
+                try {
+                    const desc = this.findPropertyDescriptor(component, propertyName);
+                    if (desc) {
+                        if (desc.elementTypeData?.type) elementType = desc.elementTypeData.type;
+                        if (!elementType && Array.isArray(desc.value) && desc.value.length > 0 && desc.value[0]?.type) {
+                            elementType = desc.value[0].type;
+                        }
+                        if (!elementType && desc.extends?.length) {
+                            for (const ext of desc.extends) {
+                                if (ext.startsWith('cc.') && ext !== 'cc.Object') { elementType = ext; break; }
+                            }
+                        }
+                    }
+                } catch {}
+
+                if (elementType === 'cc.Node') type = 'nodeArray';
+                else if (elementType && (knownComponentTypes.includes(elementType) || COMPONENT_PARENTS[elementType]
+                    || elementType === 'cc.Component' || elementType === 'cc.UIRenderer' || elementType === 'cc.Renderer'))
+                    type = 'componentArray';
+                else if (elementType === 'cc.Color') type = 'colorArray';
+                else if (elementType === 'cc.Vec2') type = 'vec2Array';
+                else if (elementType === 'cc.Vec3') type = 'vec3Array';
+                else if (elementType === 'Number') type = 'numberArray';
+                else if (elementType === 'String') type = 'stringArray';
+                else {
+                    // 回退: 先检查数组元素结构，再用属性名启发式
+                    const firstElem = propertyValue.length > 0 ? (propertyValue[0]?.value ?? propertyValue[0]) : null;
+                    if (firstElem && typeof firstElem === 'object') {
+                        const ek = Object.keys(firstElem);
+                        if (ek.includes('x') && ek.includes('y') && !ek.includes('z')) type = 'vec2Array';
+                        else if (ek.includes('x') && ek.includes('y') && ek.includes('z')) type = 'vec3Array';
+                        else if (ek.includes('r') && ek.includes('g') && ek.includes('b')) type = 'colorArray';
+                    }
+                    if (type === 'unknown') {
+                        const ln = propertyName.toLowerCase();
+                        if (ln.includes('node') || ln.includes('target')) type = 'nodeArray';
+                        else if (ln.includes('color')) type = 'colorArray';
+                        else if (ln.includes('point') || ln.includes('vert')) type = 'vec2Array';
+                        else type = 'array';
+                    }
+                }
+            } else if (typeof propertyValue === 'string') {
+                if (['spriteFrame', 'texture', 'material', 'font', 'clip', 'prefab'].includes(propertyName.toLowerCase())) {
+                    type = 'asset';
+                } else {
+                    type = 'string';
+                }
+            } else if (typeof propertyValue === 'number') {
+                type = 'number';
+            } else if (typeof propertyValue === 'boolean') {
+                type = 'boolean';
+            } else if (propertyValue && typeof propertyValue === 'object') {
+                try {
+                    const keys = Object.keys(propertyValue);
+                    if (keys.includes('r') && keys.includes('g') && keys.includes('b')) {
+                        type = 'color';
+                    } else if (keys.includes('x') && keys.includes('y')) {
+                        type = propertyValue.z !== undefined ? 'vec3' : 'vec2';
+                    } else if (keys.includes('width') && keys.includes('height')) {
+                        type = 'size';
+                    } else if (keys.includes('uuid') || keys.includes('__uuid__')) {
+                        if (propertyName.toLowerCase().includes('node') ||
+                            propertyName.toLowerCase().includes('target') ||
+                            keys.includes('__id__')) {
+                            type = 'node';
+                        } else {
+                            type = 'asset';
+                        }
+                    } else if (keys.includes('__id__')) {
+                        type = 'node';
+                    } else {
+                        type = 'object';
+                    }
+                } catch (error) {
+                    console.warn('[ComponentTools] Invalid property value.');
+                    type = 'object';
+                }
+            } else if (propertyValue === null || propertyValue === undefined) {
+                if (['spriteFrame', 'texture', 'material', 'font', 'clip', 'prefab'].includes(propertyName.toLowerCase())) {
+                    type = 'asset';
+                } else if (propertyName.toLowerCase().includes('node') ||
+                          propertyName.toLowerCase().includes('target')) {
+                    type = 'node';
+                } else if (propertyName.toLowerCase().includes('component')) {
+                    type = 'component';
+                } else {
+                    type = 'unknown';
+                }
+            }
+        }
+
         return {
             exists: true,
             type,
@@ -1589,205 +2236,9 @@ export class ComponentTools implements ToolExecutor {
         };
     }
 
-    /**
-     * 自动检测属性类型
-     */
-    private autoDetectPropertyType(propertyName: string, value: any, originalValue: any, detectedType: string): string {
-        // 1. 基于属性名称的启发式检测
-        const nameLower = propertyName.toLowerCase();
-        
-        // 资源类型检测
-        if (nameLower.includes('prefab')) return 'prefab';
-        if (nameLower.includes('spriteframe') || nameLower.includes('sprite_frame')) return 'spriteFrame';
-        if (nameLower.includes('material')) return 'asset';
-        if (nameLower.includes('texture') || nameLower.includes('font') || nameLower.includes('clip')) return 'asset';
-        
-        // 节点引用检测
-        if (nameLower.includes('node') || nameLower.includes('target') || nameLower.includes('player') || 
-            nameLower.includes('enemy') || nameLower.includes('bullet') || nameLower.includes('ui') ||
-            nameLower.includes('layer') || nameLower.includes('canvas')) return 'node';
-        
-        // 组件引用检测
-        if (nameLower.includes('component')) return 'component';
-        
-        // 2. 基于值类型的检测
-        if (typeof value === 'string') {
-            // UUID格式检测
-            if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
-                // 长UUID通常是资源引用
-                return 'asset';
-            }
-            // 十六进制颜色检测
-            if (/^#[0-9a-f]{6}$/i.test(value)) {
-                return 'color';
-            }
-            return 'string';
-        }
-        
-        if (typeof value === 'number') return 'number';
-        if (typeof value === 'boolean') return 'boolean';
-        
-        // 对象类型检测
-        if (typeof value === 'object' && value !== null) {
-            // 颜色对象检测
-            if ('r' in value && 'g' in value && 'b' in value) return 'color';
-            // Vec2检测
-            if ('x' in value && 'y' in value && !('z' in value)) return 'vec2';
-            // Vec3检测
-            if ('x' in value && 'y' in value && 'z' in value) return 'vec3';
-            // Size检测
-            if ('width' in value && 'height' in value) return 'size';
-            // UUID对象检测（资源引用）
-            if ('uuid' in value) return 'asset';
-        }
-        
-        // 数组类型检测
-        if (Array.isArray(value)) {
-            if (value.length > 0) {
-                const firstItem = value[0];
-                if (typeof firstItem === 'string') return 'stringArray';
-                if (typeof firstItem === 'number') return 'numberArray';
-                if (typeof firstItem === 'object' && firstItem !== null) {
-                    if ('r' in firstItem && 'g' in firstItem && 'b' in firstItem) return 'colorArray';
-                    if ('uuid' in firstItem) return 'nodeArray';
-                }
-            }
-            return 'stringArray'; // 默认字符串数组
-        }
-        
-        // 3. 基于原始值的回退检测
-        if (originalValue !== undefined && originalValue !== null) {
-            if (typeof originalValue === 'object' && 'r' in originalValue) return 'color';
-            if (typeof originalValue === 'object' && 'x' in originalValue && 'y' in originalValue) {
-                return 'z' in originalValue ? 'vec3' : 'vec2';
-            }
-            if (typeof originalValue === 'object' && 'width' in originalValue) return 'size';
-        }
-        
-        // 4. 使用检测到的类型作为回退
-        if (detectedType && detectedType !== 'unknown') return detectedType;
-        
-        // 5. 最终回退到基本类型
-        return 'string';
-    }
-
-    private smartConvertValue(inputValue: any, propertyInfo: any): any {
-        const { type, originalValue } = propertyInfo;
-        
-        console.log(`[smartConvertValue] Converting ${JSON.stringify(inputValue)} to type: ${type}`);
-        
-        switch (type) {
-            case 'string':
-                return String(inputValue);
-                
-            case 'number':
-                return Number(inputValue);
-                
-            case 'boolean':
-                if (typeof inputValue === 'boolean') return inputValue;
-                if (typeof inputValue === 'string') {
-                    return inputValue.toLowerCase() === 'true' || inputValue === '1';
-                }
-                return Boolean(inputValue);
-                
-            case 'color':
-                // 优化的颜色处理，支持多种输入格式
-                if (typeof inputValue === 'string') {
-                    // 字符串格式：十六进制、颜色名称、rgb()/rgba()
-                    return this.parseColorString(inputValue);
-                } else if (typeof inputValue === 'object' && inputValue !== null) {
-                    try {
-                        const inputKeys = Object.keys(inputValue);
-                        // 如果输入是颜色对象，验证并转换
-                        if (inputKeys.includes('r') || inputKeys.includes('g') || inputKeys.includes('b')) {
-                            return {
-                                r: Math.min(255, Math.max(0, Number(inputValue.r) || 0)),
-                                g: Math.min(255, Math.max(0, Number(inputValue.g) || 0)),
-                                b: Math.min(255, Math.max(0, Number(inputValue.b) || 0)),
-                                a: inputValue.a !== undefined ? Math.min(255, Math.max(0, Number(inputValue.a))) : 255
-                            };
-                        }
-                    } catch (error) {
-                        console.warn(`[smartConvertValue] Invalid color object: ${JSON.stringify(inputValue)}`);
-                    }
-                }
-                // 如果有原值，保持原值结构并更新提供的值
-                if (originalValue && typeof originalValue === 'object') {
-                    try {
-                        const inputKeys = typeof inputValue === 'object' && inputValue ? Object.keys(inputValue) : [];
-                        return {
-                            r: inputKeys.includes('r') ? Math.min(255, Math.max(0, Number(inputValue.r))) : (originalValue.r || 255),
-                            g: inputKeys.includes('g') ? Math.min(255, Math.max(0, Number(inputValue.g))) : (originalValue.g || 255),
-                            b: inputKeys.includes('b') ? Math.min(255, Math.max(0, Number(inputValue.b))) : (originalValue.b || 255),
-                            a: inputKeys.includes('a') ? Math.min(255, Math.max(0, Number(inputValue.a))) : (originalValue.a || 255)
-                        };
-                    } catch (error) {
-                        console.warn(`[smartConvertValue] Error processing color with original value: ${error}`);
-                    }
-                }
-                // 默认返回白色
-                console.warn(`[smartConvertValue] Using default white color for invalid input: ${JSON.stringify(inputValue)}`);
-                return { r: 255, g: 255, b: 255, a: 255 };
-                
-            case 'vec2':
-                if (typeof inputValue === 'object' && inputValue !== null) {
-                    return {
-                        x: Number(inputValue.x) || originalValue.x || 0,
-                        y: Number(inputValue.y) || originalValue.y || 0
-                    };
-                }
-                return originalValue;
-                
-            case 'vec3':
-                if (typeof inputValue === 'object' && inputValue !== null) {
-                    return {
-                        x: Number(inputValue.x) || originalValue.x || 0,
-                        y: Number(inputValue.y) || originalValue.y || 0,
-                        z: Number(inputValue.z) || originalValue.z || 0
-                    };
-                }
-                return originalValue;
-                
-            case 'size':
-                if (typeof inputValue === 'object' && inputValue !== null) {
-                    return {
-                        width: Number(inputValue.width) || originalValue.width || 100,
-                        height: Number(inputValue.height) || originalValue.height || 100
-                    };
-                }
-                return originalValue;
-                
-            case 'node':
-                if (typeof inputValue === 'string') {
-                    // 节点引用需要特殊处理
-                    return inputValue;
-                } else if (typeof inputValue === 'object' && inputValue !== null) {
-                    // 如果已经是对象形式，返回UUID或完整对象
-                    return inputValue.uuid || inputValue;
-                }
-                return originalValue;
-                
-            case 'asset':
-                if (typeof inputValue === 'string') {
-                    // 如果输入是字符串路径，转换为asset对象
-                    return { uuid: inputValue };
-                } else if (typeof inputValue === 'object' && inputValue !== null) {
-                    return inputValue;
-                }
-                return originalValue;
-                
-            default:
-                // 对于未知类型，尽量保持原有结构
-                if (typeof inputValue === typeof originalValue) {
-                    return inputValue;
-                }
-                return originalValue;
-        }
-    }
-
         private parseColorString(colorStr: string): { r: number; g: number; b: number; a: number } {
         const str = colorStr.trim();
-        
+
         // 只支持十六进制格式 #RRGGBB 或 #RRGGBBAA
         if (str.startsWith('#')) {
             if (str.length === 7) { // #RRGGBB
@@ -1803,53 +2254,37 @@ export class ComponentTools implements ToolExecutor {
                 return { r, g, b, a };
             }
         }
-        
+
         // 如果不是有效的十六进制格式，返回错误提示
         throw new Error(`Invalid color format: "${colorStr}". Only hexadecimal format is supported (e.g., "#FF0000" or "#FF0000FF")`);
     }
 
     private async verifyPropertyChange(nodeUuid: string, componentType: string, property: string, originalValue: any, expectedValue: any): Promise<{ verified: boolean; actualValue: any; fullData: any }> {
-        console.log(`[verifyPropertyChange] Starting verification for ${componentType}.${property}`);
-        console.log(`[verifyPropertyChange] Expected value:`, JSON.stringify(expectedValue));
-        console.log(`[verifyPropertyChange] Original value:`, JSON.stringify(originalValue));
-        
+
         try {
             // 重新获取组件信息进行验证
-            console.log(`[verifyPropertyChange] Calling getComponentInfo...`);
             const componentInfo = await this.getComponentInfo(nodeUuid, componentType);
-            console.log(`[verifyPropertyChange] getComponentInfo success:`, componentInfo.success);
-            
-            const allComponents = await this.getComponents(nodeUuid);
-            console.log(`[verifyPropertyChange] getComponents success:`, allComponents.success);
-            
+
+
             if (componentInfo.success && componentInfo.data) {
-                console.log(`[verifyPropertyChange] Component data available, extracting property '${property}'`);
-                const allPropertyNames = Object.keys(componentInfo.data.properties || {});
-                console.log(`[verifyPropertyChange] Available properties:`, allPropertyNames);
                 const propertyData = componentInfo.data.properties?.[property];
-                console.log(`[verifyPropertyChange] Raw property data for '${property}':`, JSON.stringify(propertyData));
-                
+
                 // 从属性数据中提取实际值
                 let actualValue = propertyData;
-                console.log(`[verifyPropertyChange] Initial actualValue:`, JSON.stringify(actualValue));
-                
+
                 if (propertyData && typeof propertyData === 'object' && 'value' in propertyData) {
                     actualValue = propertyData.value;
-                    console.log(`[verifyPropertyChange] Extracted actualValue from .value:`, JSON.stringify(actualValue));
-                } else {
-                    console.log(`[verifyPropertyChange] No .value property found, using raw data`);
                 }
-                
+
                 // 修复验证逻辑：检查实际值是否匹配期望值
                 let verified = false;
-                
+
                 if (typeof expectedValue === 'object' && expectedValue !== null && 'uuid' in expectedValue) {
                     // 对于引用类型（节点/组件/资源），比较UUID
                     const actualUuid = actualValue && typeof actualValue === 'object' && 'uuid' in actualValue ? actualValue.uuid : '';
                     const expectedUuid = expectedValue.uuid || '';
                     verified = actualUuid === expectedUuid && expectedUuid !== '';
-                    
-                    console.log(`[verifyPropertyChange] Reference comparison:`);
+
                     console.log(`  - Expected UUID: "${expectedUuid}"`);
                     console.log(`  - Actual UUID: "${actualUuid}"`);
                     console.log(`  - UUID match: ${actualUuid === expectedUuid}`);
@@ -1857,10 +2292,7 @@ export class ComponentTools implements ToolExecutor {
                     console.log(`  - Final verified: ${verified}`);
                 } else {
                     // 对于其他类型，直接比较值
-                    console.log(`[verifyPropertyChange] Value comparison:`);
-                    console.log(`  - Expected type: ${typeof expectedValue}`);
-                    console.log(`  - Actual type: ${typeof actualValue}`);
-                    
+
                     if (typeof actualValue === typeof expectedValue) {
                         if (typeof actualValue === 'object' && actualValue !== null && expectedValue !== null) {
                             // 对象类型的深度比较
@@ -1881,10 +2313,7 @@ export class ComponentTools implements ToolExecutor {
                         console.log(`  - Type mismatch verified: ${verified}`);
                     }
                 }
-                
-                console.log(`[verifyPropertyChange] Final verification result: ${verified}`);
-                console.log(`[verifyPropertyChange] Final actualValue:`, JSON.stringify(actualValue));
-                
+
                 const result = {
                     verified,
                     actualValue,
@@ -1906,18 +2335,14 @@ export class ComponentTools implements ToolExecutor {
                         }
                     }
                 };
-                
-                console.log(`[verifyPropertyChange] Returning result:`, JSON.stringify(result, null, 2));
+
                 return result;
-            } else {
-                console.log(`[verifyPropertyChange] ComponentInfo failed or no data:`, componentInfo);
             }
         } catch (error) {
             console.error('[verifyPropertyChange] Verification failed with error:', error);
             console.error('[verifyPropertyChange] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
         }
-        
-        console.log(`[verifyPropertyChange] Returning fallback result`);
+
         return {
             verified: false,
             actualValue: undefined,
@@ -1929,18 +2354,18 @@ export class ComponentTools implements ToolExecutor {
      * 检测是否为节点属性，如果是则重定向到对应的节点方法
      */
     private async checkAndRedirectNodeProperties(args: any): Promise<ToolResponse | null> {
-        const { nodeUuid, componentType, property, propertyType, value } = args;
-        
+        const { nodeUuid, componentType, property, value } = args;
+
         // 检测是否为节点基础属性（应该使用 set_node_property）
         const nodeBasicProperties = [
             'name', 'active', 'layer', 'mobility', 'parent', 'children', 'hideFlags'
         ];
-        
+
         // 检测是否为节点变换属性（应该使用 set_node_transform）
         const nodeTransformProperties = [
             'position', 'rotation', 'scale', 'eulerAngles', 'angle'
         ];
-        
+
         // Detect attempts to set cc.Node properties (common mistake)
         if (componentType === 'cc.Node' || componentType === 'Node') {
             if (nodeBasicProperties.includes(property)) {
@@ -1957,7 +2382,7 @@ export class ComponentTools implements ToolExecutor {
                   };
               }
           }
-          
+
           // Detect common incorrect usage
           if (nodeBasicProperties.includes(property) || nodeTransformProperties.includes(property)) {
               const methodName = nodeTransformProperties.includes(property) ? 'set_node_transform' : 'set_node_property';
@@ -1967,7 +2392,7 @@ export class ComponentTools implements ToolExecutor {
                   instruction: `Property '${property}' should be set using ${methodName} method, not set_component_property. Please use: ${methodName}(uuid="${nodeUuid}", ${nodeTransformProperties.includes(property) ? property : `property="${property}"`}=${JSON.stringify(value)})`
               };
           }
-          
+
           return null; // 不是节点属性，继续正常处理
       }
 
@@ -1976,18 +2401,18 @@ export class ComponentTools implements ToolExecutor {
        */
       private generateComponentSuggestion(requestedType: string, availableTypes: string[], property: string): string {
           // 检查是否存在相似的组件类型
-          const similarTypes = availableTypes.filter(type => 
-              type.toLowerCase().includes(requestedType.toLowerCase()) || 
+          const similarTypes = availableTypes.filter(type =>
+              type.toLowerCase().includes(requestedType.toLowerCase()) ||
               requestedType.toLowerCase().includes(type.toLowerCase())
           );
-          
+
           let instruction = '';
-          
+
           if (similarTypes.length > 0) {
               instruction += `\n\n🔍 Found similar components: ${similarTypes.join(', ')}`;
               instruction += `\n💡 Suggestion: Perhaps you meant to set the '${similarTypes[0]}' component?`;
           }
-          
+
           // Recommend possible components based on property name
           const propertyToComponentMap: Record<string, string[]> = {
               'string': ['cc.Label', 'cc.RichText', 'cc.EditBox'],
@@ -2001,332 +2426,272 @@ export class ComponentTools implements ToolExecutor {
               'contentSize': ['cc.UITransform'],
               'anchorPoint': ['cc.UITransform']
           };
-          
+
           const recommendedComponents = propertyToComponentMap[property] || [];
           const availableRecommended = recommendedComponents.filter(comp => availableTypes.includes(comp));
-          
+
           if (availableRecommended.length > 0) {
               instruction += `\n\n🎯 Based on property '${property}', recommended components: ${availableRecommended.join(', ')}`;
           }
-          
+
           // Provide operation suggestions
           instruction += `\n\n📋 Suggested Actions:`;
           instruction += `\n1. Use get_components(nodeUuid="${requestedType.includes('uuid') ? 'YOUR_NODE_UUID' : 'nodeUuid'}") to view all components on the node`;
           instruction += `\n2. If you need to add a component, use add_component(nodeUuid="...", componentType="${requestedType}")`;
           instruction += `\n3. Verify that the component type name is correct (case-sensitive)`;
-          
-                  return instruction;
-    }
 
-    /**
-     * 快速验证资源设置结果
-     */
-    private async quickVerifyAsset(nodeUuid: string, componentType: string, property: string): Promise<any> {
-        try {
-            const rawNodeData = await Editor.Message.request('scene', 'query-node', nodeUuid);
-            if (!rawNodeData || !rawNodeData.__comps__) {
-                return null;
-            }
-            
-            // 找到组件
-            const component = rawNodeData.__comps__.find((comp: any) => {
-                const compType = comp.__type__ || comp.cid || comp.type;
-                return compType === componentType;
-            });
-            
-            if (!component) {
-                return null;
-            }
-            
-            // 提取属性值
-            const properties = this.extractComponentProperties(component);
-            const propertyData = properties[property];
-            
-            if (propertyData && typeof propertyData === 'object' && 'value' in propertyData) {
-                return propertyData.value;
-            } else {
-                return propertyData;
-            }
-        } catch (error) {
-            console.error(`[quickVerifyAsset] Error:`, error);
-            return null;
-        }
+                  return instruction;
     }
 
     /**
      * 配置按钮点击事件 - 统一接口支持添加、移除和清空操作
      */
     private async configureClickEvent(args: any): Promise<ToolResponse> {
-        try {
-            const { nodeUuid, operation = 'add', targetNodeUuid, componentName, handlerName, customEventData, eventIndex } = args;
+        return new Promise(async (resolve) => {
+            try {
+                const { nodeUuid, operation = 'add', targetNodeUuid, componentName, handlerName, customEventData, eventIndex } = args;
+                // Support multiple event-bearing components: Button, Slider, Toggle
+                const eventComponentType = args.eventComponentType || 'cc.Button';
+                const eventsPropertyName = args.eventsPropertyName || 'clickEvents';
+                let handlerWarning: string | null = null;
 
-            // 重新获取最新的组件状态，确保数据同步
-            const refreshedComponents = await this.getComponents(nodeUuid);
-            if (!refreshedComponents.success || !refreshedComponents.data?.components) {
-                return { success: false, error: 'Button node not found or has no components' };
-            }
+                // 重新获取最新的组件状态，确保数据同步
+                const refreshedComponents = await this.getComponents(nodeUuid);
+                if (!refreshedComponents.success || !refreshedComponents.data?.components) {
+                    resolve({ success: false, error: `${eventComponentType} node not found or has no components` });
+                    return;
+                }
 
-            const buttonComponent = refreshedComponents.data.components.find((comp: any) => comp.type === 'cc.Button');
-            if (!buttonComponent) {
-                return { success: false, error: 'Node does not have a Button component' };
-            }
+                const buttonComponent = refreshedComponents.data.components.find((comp: any) => comp.type === eventComponentType);
+                if (!buttonComponent) {
+                    resolve({ success: false, error: `Node does not have a ${eventComponentType} component. Available: ${refreshedComponents.data.components.map((c: any) => c.type).join(', ')}` });
+                    return;
+                }
 
-            // 获取当前的clickEvents数组，确保使用最新数据
-            let currentClickEvents: any[] = [];
-            if (buttonComponent.properties.clickEvents && buttonComponent.properties.clickEvents.value) {
-                currentClickEvents = Array.isArray(buttonComponent.properties.clickEvents.value)
-                    ? buttonComponent.properties.clickEvents.value
-                    : [];
-            }
+                // 获取当前的事件数组，确保使用最新数据
+                let currentClickEvents: any[] = [];
+                if (buttonComponent.properties[eventsPropertyName] && buttonComponent.properties[eventsPropertyName].value) {
+                    currentClickEvents = Array.isArray(buttonComponent.properties[eventsPropertyName].value)
+                        ? buttonComponent.properties[eventsPropertyName].value
+                        : [];
+                }
 
-            console.log(`Current clickEvents count: ${currentClickEvents.length}, operation: ${operation}`);
+                console.log(`Current ${eventsPropertyName} count: ${currentClickEvents.length}, operation: ${operation}`);
 
-            const previousEventCount = currentClickEvents.length;
-            let updatedClickEvents: any[] = [];
-            let message = '';
+                const previousEventCount = currentClickEvents.length;
+                let updatedClickEvents: any[] = [];
+                let message = '';
 
-            switch (operation) {
-                case 'modify':
-                    // 修改现有事件
-                    if (eventIndex === undefined || eventIndex < 0 || eventIndex >= currentClickEvents.length) {
-                        return {
-                            success: false,
-                            error: `Invalid event index ${eventIndex}. Available indices: 0-${currentClickEvents.length - 1}`
-                        };
-                    }
+                switch (operation) {
+                    case 'modify':
+                        // 修改现有事件
+                        if (eventIndex === undefined || eventIndex < 0 || eventIndex >= currentClickEvents.length) {
+                            resolve({
+                                success: false,
+                                error: `Invalid event index ${eventIndex}. Available indices: 0-${currentClickEvents.length - 1}`
+                            });
+                            return;
+                        }
 
-                    // 根据编辑器的行为优化：深拷贝事件数据以避免直接修改引用
-                    updatedClickEvents = [...currentClickEvents];
-                    // 深拷贝要修改的事件，避免修改原始数据
-                    const existingEvent = JSON.parse(JSON.stringify(currentClickEvents[eventIndex]));
+                        // 根据编辑器的行为优化：深拷贝事件数据以避免直接修改引用
+                        updatedClickEvents = [...currentClickEvents];
+                        // 深拷贝要修改的事件，避免修改原始数据
+                        const existingEvent = JSON.parse(JSON.stringify(currentClickEvents[eventIndex]));
 
-                    // 如果要修改目标节点或组件，需要完整验证
-                    if (targetNodeUuid !== undefined || componentName !== undefined) {
-                        // 确定要验证的节点和组件
-                        const nodeToVerify = targetNodeUuid || existingEvent.value.target.value.uuid;
-                        const compToVerify = componentName || existingEvent.value._componentId.value;
+                        // 如果要修改目标节点或组件，需要完整验证
+                        if (targetNodeUuid !== undefined || componentName !== undefined) {
+                            // 确定要验证的节点和组件
+                            const nodeToVerify = targetNodeUuid || existingEvent.value.target.value.uuid;
+                            const compToVerify = componentName || existingEvent.value._componentId.value;
 
-                        // 1. 首先验证节点是否存在
-                        if (targetNodeUuid !== undefined) {
-                            const verifyNodeComponents = await this.getComponents(targetNodeUuid);
-                            if (!verifyNodeComponents.success || !verifyNodeComponents.data?.components) {
-                                return {
-                                    success: false,
-                                    error: `Target node '${targetNodeUuid}' not found or has no components`
-                                };
+                            // 1. 首先验证节点是否存在
+                            if (targetNodeUuid !== undefined) {
+                                const verifyNodeComponents = await this.getComponents(targetNodeUuid);
+                                if (!verifyNodeComponents.success || !verifyNodeComponents.data?.components) {
+                                    resolve({
+                                        success: false,
+                                        error: `Target node '${targetNodeUuid}' not found or has no components`
+                                    });
+                                    return;
+                                }
+
+                                // 2. 如果同时要修改组件，验证组件是否存在
+                                if (componentName !== undefined) {
+                                    const verifyTargetComponent = verifyNodeComponents.data.components.find((comp: any) =>
+                                        comp.type === componentName ||
+                                        (comp.properties && comp.properties._name && comp.properties._name.value === componentName)
+                                    );
+
+                                    if (!verifyTargetComponent) {
+                                        resolve({
+                                            success: false,
+                                            error: `Component '${componentName}' not found on target node. Available components: ${verifyNodeComponents.data.components.map((c: any) => c.type).join(', ')}`
+                                        });
+                                        return;
+                                    }
+                                }
                             }
 
-                            // 2. 如果同时要修改组件，验证组件是否存在
-                            if (componentName !== undefined) {
-                                const verifyTargetComponent = verifyNodeComponents.data.components.find((comp: any) =>
-                                    comp.type === componentName ||
-                                    (comp.properties && comp.properties._name && comp.properties._name.value === componentName)
-                                );
+                            // 3. 验证 handler 方法是否存在
+                            // query-component-function-of-node key 是显示名，不是 CID
+                            if (handlerName !== undefined && nodeToVerify && compToVerify) {
+                                try {
+                                    const componentFunctions = await Editor.Message.request('scene', 'query-component-function-of-node', nodeToVerify);
+                                    let handlerFound = false;
+                                    let availableMethods: string[] = [];
 
-                                if (!verifyTargetComponent) {
-                                    return {
-                                        success: false,
-                                        error: `Component '${componentName}' not found on target node. Available components: ${verifyNodeComponents.data.components.map((c: any) => c.type).join(', ')}`
-                                    };
+                                    // 对于 script CID，需要解析出显示名
+                                    let compDisplayLabel = compToVerify;
+                                    if (!compToVerify.startsWith('cc.') && nodeToVerify) {
+                                        const compList = await this.getComponents(nodeToVerify);
+                                        if (compList.success && compList.data?.components) {
+                                            const found = compList.data.components.find((c: any) => c.type === compToVerify);
+                                            if (found) {
+                                                const nm = found.properties?.name?.value || '';
+                                                const m = nm.match(/<([^>]+)>/);
+                                                if (m) compDisplayLabel = m[1];
+                                            }
+                                        }
+                                    }
+
+                                    if (componentFunctions && typeof componentFunctions === 'object' && !Array.isArray(componentFunctions)) {
+                                        const lookupKeys = [compDisplayLabel, compToVerify];
+                                        for (const key of lookupKeys) {
+                                            const funcs = componentFunctions[key];
+                                            if (funcs && Array.isArray(funcs)) {
+                                                availableMethods = funcs;
+                                                handlerFound = availableMethods.includes(handlerName);
+                                                break;
+                                            }
+                                        }
+                                    }
+
+                                    if (!handlerFound) {
+                                        const methodsHint = availableMethods.length > 0
+                                            ? `Available methods: [${availableMethods.join(', ')}]`
+                                            : `Could not query available methods.`;
+                                        handlerWarning = `Handler '${handlerName}' not found in '${compDisplayLabel}'. ${methodsHint}`;
+                                    }
+                                } catch (err) {
+                                    console.error('Failed to verify handler for modify operation:', err);
                                 }
                             }
                         }
 
-                        // 3. 验证 handler 方法是否存在
-                        if (handlerName !== undefined && nodeToVerify && compToVerify) {
-                            try {
-                                console.log(`Verifying handler '${handlerName}' on node ${nodeToVerify}, component ${compToVerify}`);
-                                const componentFunctions = await Editor.Message.request('scene', 'query-component-function-of-node', nodeToVerify);
-                                console.log('Component functions for modify:', componentFunctions);
+                        // 更新指定的属性
+                        if (targetNodeUuid !== undefined) {
+                            existingEvent.value.target.value.uuid = targetNodeUuid;
+                        }
+                        if (componentName !== undefined) {
+                            existingEvent.value._componentId.value = componentName;
+                        }
+                        if (handlerName !== undefined) {
+                            existingEvent.value.handler.value = handlerName;
+                        }
+                        if (customEventData !== undefined) {
+                            existingEvent.value.customEventData.value = customEventData;
+                        }
 
+                        // 将修改后的事件放回数组
+                        updatedClickEvents[eventIndex] = existingEvent;
+                        message = `Click event at index ${eventIndex} modified successfully`;
+                        break;
+
+                    case 'add':
+                        // Validate required params for add operation
+                        if (!targetNodeUuid) {
+                            resolve({ success: false, error: 'Missing required parameter "targetNode" for click_event add operation. Specify the node that has the callback handler.' });
+                            return;
+                        }
+                        if (!componentName) {
+                            resolve({ success: false, error: 'Missing required parameter "componentName" for click_event add operation. Specify the script/component class name on the target node (e.g. "MainMenuController").' });
+                            return;
+                        }
+                        if (!handlerName) {
+                            resolve({ success: false, error: 'Missing required parameter "handlerName" for click_event add operation. Specify the callback method name (e.g. "onStartClick").' });
+                            return;
+                        }
+                        // 验证目标节点和组件是否存在
+                        const targetComponents = await this.getComponents(targetNodeUuid);
+                        if (!targetComponents.success || !targetComponents.data?.components) {
+                            resolve({ success: false, error: 'Target node not found or has no components' });
+                            return;
+                        }
+
+                        // 支持 built-in 组件类型 (cc.Button) 和脚本 CID
+                        const targetComponent = targetComponents.data.components.find((comp: any) =>
+                            comp.type === componentName ||
+                            (comp.properties && comp.properties._name && comp.properties._name.value === componentName)
+                        );
+
+                        if (!targetComponent) {
+                            resolve({
+                                success: false,
+                                error: `Component '${componentName}' not found on target node. Available components: ${targetComponents.data.components.map((c: any) => c.type).join(', ')}`
+                            });
+                            return;
+                        }
+
+                        // 获取组件显示名
+                        // built-in: "cc.Button" → displayName = "cc.Button"
+                        // script: name 属性格式 "NodeName<ClassName>" → displayName = "ClassName"
+                        let componentDisplayName = componentName; // 默认就是传入的名称
+                        if (targetComponent && !componentName.startsWith('cc.')) {
+                            const compNameVal = targetComponent.properties?.name?.value || '';
+                            const nameMatch = compNameVal.match(/<([^>]+)>/);
+                            if (nameMatch) {
+                                componentDisplayName = nameMatch[1];
+                            }
+                        }
+
+                        // 验证 handler 方法是否存在于目标组件中
+                        // query-component-function-of-node 返回格式:
+                        //   { "cc.Button": ["destroy","schedule",...], "TestController": ["schedule",...] }
+                        // key 是组件显示名 (built-in: "cc.Button", script: 类名), 不是 CID
+                        if (handlerName) {
+                            try {
+                                const componentFunctions = await Editor.Message.request('scene', 'query-component-function-of-node', targetNodeUuid);
                                 let handlerFound = false;
-                                if (componentFunctions && Array.isArray(componentFunctions)) {
-                                    for (const compFuncs of componentFunctions) {
-                                        if (compFuncs.component === compToVerify || compFuncs.name === compToVerify) {
-                                            if (compFuncs.functions && Array.isArray(compFuncs.functions)) {
-                                                handlerFound = compFuncs.functions.some((func: any) =>
-                                                    func === handlerName ||
-                                                    (typeof func === 'object' && func.name === handlerName)
-                                                );
-                                                if (handlerFound) break;
-                                            }
+                                let availableMethods: string[] = [];
+
+                                if (componentFunctions && typeof componentFunctions === 'object' && !Array.isArray(componentFunctions)) {
+                                    // 用 componentDisplayName (如 "TestController"、"cc.Button") 查找
+                                    // 同时用 componentName (CID) 作为 fallback
+                                    const lookupKeys = [componentDisplayName, componentName];
+                                    for (const key of lookupKeys) {
+                                        const funcs = componentFunctions[key];
+                                        if (funcs && Array.isArray(funcs)) {
+                                            availableMethods = funcs;
+                                            handlerFound = availableMethods.includes(handlerName);
+                                            break;
                                         }
-                                    }
-                                } else if (componentFunctions && typeof componentFunctions === 'object' && componentFunctions[compToVerify]) {
-                                    const funcs = componentFunctions[compToVerify];
-                                    if (Array.isArray(funcs)) {
-                                        handlerFound = funcs.includes(handlerName);
-                                    } else if (funcs.functions && Array.isArray(funcs.functions)) {
-                                        handlerFound = funcs.functions.includes(handlerName);
                                     }
                                 }
 
                                 if (!handlerFound) {
-                                    console.warn(`Handler '${handlerName}' not found in component '${compToVerify}' on node ${nodeToVerify}. This might be a custom method.`);
-                                    // 不阻止操作，因为可能是自定义方法
+                                    const methodsHint = availableMethods.length > 0
+                                        ? `Available methods in '${componentDisplayName}': [${availableMethods.join(', ')}]`
+                                        : `Could not query available methods for '${componentDisplayName}'.`;
+                                    handlerWarning = `Handler '${handlerName}' was not found in '${componentDisplayName}'. ${methodsHint}`;
                                 }
-                            } catch (err) {
-                                console.error('Failed to verify handler for modify operation:', err);
-                                // 查询失败不应该阻止操作
+                            } catch (err: any) {
+                                handlerWarning = `Failed to query component functions: ${err.message}`;
                             }
                         }
-                    }
 
-                    // 更新指定的属性
-                    if (targetNodeUuid !== undefined) {
-                        existingEvent.value.target.value.uuid = targetNodeUuid;
-                    }
-                    if (componentName !== undefined) {
-                        existingEvent.value._componentId.value = componentName;
-                    }
-                    if (handlerName !== undefined) {
-                        existingEvent.value.handler.value = handlerName;
-                    }
-                    if (customEventData !== undefined) {
-                        existingEvent.value.customEventData.value = customEventData;
-                    }
+                        // 构建符合 Cocos Creator 编辑器格式的点击事件配置
+                        // 严格对照编辑器消息日志: path 为 __comps__.{buttonIndex}.clickEvents.{eventIndex}
+                        // _componentId 支持 built-in 类型 (cc.Button) 和脚本 CID
+                        // component.value 始终为 "" (与编辑器一致)
+                        const newEventIndex = currentClickEvents.length;
+                        const eventBasePath = `__comps__.${refreshedComponents.data.components.findIndex((comp: any) => comp.type === eventComponentType)}.${eventsPropertyName}.${newEventIndex}`;
 
-                    // 将修改后的事件放回数组
-                    updatedClickEvents[eventIndex] = existingEvent;
-                    message = `Click event at index ${eventIndex} modified successfully`;
-                    break;
-
-                case 'add':
-                    // 验证目标节点和组件是否存在
-                    const targetComponents = await this.getComponents(targetNodeUuid);
-                    if (!targetComponents.success || !targetComponents.data?.components) {
-                        return { success: false, error: 'Target node not found or has no components' };
-                    }
-
-                    const targetComponent = targetComponents.data.components.find((comp: any) =>
-                        comp.type === componentName ||
-                        (comp.properties && comp.properties._name && comp.properties._name.value === componentName)
-                    );
-
-                    if (!targetComponent) {
-                        return {
-                            success: false,
-                            error: `Component '${componentName}' not found on target node. Available components: ${targetComponents.data.components.map((c: any) => c.type).join(', ')}`
-                        };
-                    }
-
-                    // 验证 handler 方法是否存在于目标组件中
-                    if (handlerName) {
-                        try {
-                            console.log(`Querying component functions for node: ${targetNodeUuid}`);
-                            const componentFunctions = await Editor.Message.request('scene', 'query-component-function-of-node', targetNodeUuid);
-                            console.log('Component functions result:', componentFunctions);
-
-                            // 检查返回的函数列表中是否包含指定的 handler
-                            let handlerFound = false;
-                            if (componentFunctions && Array.isArray(componentFunctions)) {
-                                // 遍历所有组件的函数
-                                for (const compFuncs of componentFunctions) {
-                                    if (compFuncs.component === componentName || compFuncs.name === componentName) {
-                                        // 检查该组件的函数列表
-                                        if (compFuncs.functions && Array.isArray(compFuncs.functions)) {
-                                            handlerFound = compFuncs.functions.some((func: any) =>
-                                                func === handlerName ||
-                                                (typeof func === 'object' && func.name === handlerName)
-                                            );
-                                            if (handlerFound) break;
-                                        }
-                                    }
-                                }
-                            } else if (componentFunctions && typeof componentFunctions === 'object') {
-                                // 可能返回的是对象格式
-                                if (componentFunctions[componentName]) {
-                                    const funcs = componentFunctions[componentName];
-                                    if (Array.isArray(funcs)) {
-                                        handlerFound = funcs.includes(handlerName);
-                                    } else if (funcs.functions && Array.isArray(funcs.functions)) {
-                                        handlerFound = funcs.functions.includes(handlerName);
-                                    }
-                                }
-                            }
-
-                            if (!handlerFound) {
-                                console.warn(`Handler '${handlerName}' not found in component '${componentName}' functions. This might be a custom method or the query failed.`);
-                                // 不要直接失败，因为可能是自定义方法或查询失败
-                                // 只是记录警告，让操作继续
-                            }
-                        } catch (err) {
-                            console.error('Failed to query component functions:', err);
-                            // 查询失败不应该阻止操作，只记录错误
-                        }
-                    }
-
-                    // 构建符合Cocos Creator编辑器格式的点击事件配置
-                    // 基于实际事件结构分析，使用完整的嵌套格式
-                    const clickEventData = {
-                        value: {
-                            target: {
-                                name: "target",
-                                value: { uuid: targetNodeUuid },
-                                default: null,
-                                type: "cc.Node",
-                                readonly: false,
-                                visible: true,
-                                animatable: true,
-                                tooltip: "i18n:ENGINE.button.click_event.target",
-                                displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties.target.displayName",
-                                extends: ["cc.Object"]
-                            },
-                            component: {
-                                name: "component",
-                                value: "",
-                                default: "",
-                                type: "String",
-                                readonly: false,
-                                visible: true,
-                                animatable: true,
-                                tooltip: "i18n:ENGINE.button.click_event.component",
-                                displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties.component.displayName",
-                                extends: []
-                            },
-                            _componentId: {
-                                name: "_componentId",
-                                value: componentName,
-                                default: "",
-                                type: "String",
-                                readonly: false,
-                                visible: false,
-                                animatable: true,
-                                displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties._componentId.displayName",
-                                tooltip: "i18n:ENGINE.classes.cc.ClickEvent.properties._componentId.tooltip",
-                                extends: []
-                            },
-                            handler: {
-                                name: "handler",
-                                value: handlerName,
-                                default: "",
-                                type: "String",
-                                readonly: false,
-                                visible: true,
-                                animatable: true,
-                                tooltip: "i18n:ENGINE.button.click_event.handler",
-                                displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties.handler.displayName",
-                                extends: []
-                            },
-                            customEventData: {
-                                name: "customEventData",
-                                value: customEventData || "",
-                                default: "",
-                                type: "String",
-                                readonly: false,
-                                visible: true,
-                                animatable: true,
-                                tooltip: "i18n:ENGINE.button.click_event.customEventData",
-                                displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties.customEventData.displayName",
-                                extends: []
-                            }
-                        },
-                        default: {
+                        const clickEventData = {
                             type: "cc.ClickEvent",
                             value: {
                                 target: {
                                     name: "target",
-                                    value: { uuid: "" },
+                                    value: { uuid: targetNodeUuid },
                                     default: null,
                                     type: "cc.Node",
                                     readonly: false,
@@ -2334,7 +2699,9 @@ export class ComponentTools implements ToolExecutor {
                                     animatable: true,
                                     tooltip: "i18n:ENGINE.button.click_event.target",
                                     displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties.target.displayName",
-                                    extends: ["cc.Object"]
+                                    extends: ["cc.Object"],
+                                    path: `${eventBasePath}.target`,
+                                    groups: {}
                                 },
                                 component: {
                                     name: "component",
@@ -2346,24 +2713,25 @@ export class ComponentTools implements ToolExecutor {
                                     animatable: true,
                                     tooltip: "i18n:ENGINE.button.click_event.component",
                                     displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties.component.displayName",
-                                    extends: []
+                                    extends: [],
+                                    path: `${eventBasePath}.component`
                                 },
                                 _componentId: {
                                     name: "_componentId",
-                                    value: "",
+                                    value: componentName,
                                     default: "",
-
                                     type: "String",
                                     readonly: false,
                                     visible: false,
                                     animatable: true,
                                     displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties._componentId.displayName",
                                     tooltip: "i18n:ENGINE.classes.cc.ClickEvent.properties._componentId.tooltip",
-                                    extends: []
+                                    extends: [],
+                                    path: `${eventBasePath}._componentId`
                                 },
                                 handler: {
                                     name: "handler",
-                                    value: "",
+                                    value: handlerName,
                                     default: "",
                                     type: "String",
                                     readonly: false,
@@ -2371,11 +2739,12 @@ export class ComponentTools implements ToolExecutor {
                                     animatable: true,
                                     tooltip: "i18n:ENGINE.button.click_event.handler",
                                     displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties.handler.displayName",
-                                    extends: []
+                                    extends: [],
+                                    path: `${eventBasePath}.handler`
                                 },
                                 customEventData: {
                                     name: "customEventData",
-                                    value: "",
+                                    value: customEventData || "",
                                     default: "",
                                     type: "String",
                                     readonly: false,
@@ -2383,174 +2752,189 @@ export class ComponentTools implements ToolExecutor {
                                     animatable: true,
                                     tooltip: "i18n:ENGINE.button.click_event.customEventData",
                                     displayName: "i18n:ENGINE.classes.cc.ClickEvent.properties.customEventData.displayName",
-                                    extends: []
+                                    extends: [],
+                                    path: `${eventBasePath}.customEventData`
                                 }
                             }
-                        },
-                        type: "cc.ClickEvent",
-                        readonly: false,
-                        visible: true,
-                        animatable: true,
-                        tooltip: "i18n:ENGINE.button.click_events",
-                        displayOrder: 20,
-                        extends: []
-                    };
-
-                    updatedClickEvents = [...currentClickEvents, clickEventData];
-                    message = `Click event added successfully: ${targetNodeUuid}.${componentName}.${handlerName}()`;
-                    break;
-
-                case 'remove':
-                    if (eventIndex === undefined || eventIndex < 0 || eventIndex >= currentClickEvents.length) {
-                        return {
-                            success: false,
-                            error: `Invalid event index ${eventIndex}. Available indices: 0-${currentClickEvents.length - 1}`
                         };
-                    }
 
-                    updatedClickEvents = currentClickEvents.filter((_, index) => index !== eventIndex);
-                    message = `Click event at index ${eventIndex} removed successfully`;
-                    break;
+                        updatedClickEvents = [...currentClickEvents, clickEventData];
+                        message = `Click event added: ${componentDisplayName}.${handlerName}()` + (customEventData ? ` with customEventData="${customEventData}"` : '');
+                        break;
 
-                case 'clear':
-                    updatedClickEvents = [];
-                    message = `All click events cleared successfully (removed ${currentClickEvents.length} events)`;
-                    break;
+                    case 'remove':
+                        if (eventIndex === undefined || eventIndex < 0 || eventIndex >= currentClickEvents.length) {
+                            resolve({
+                                success: false,
+                                error: `Invalid event index ${eventIndex}. Available indices: 0-${currentClickEvents.length - 1}`
+                            });
+                            return;
+                        }
 
-                default:
-                    return { success: false, error: `Unknown operation: ${operation}` };
-            }
+                        updatedClickEvents = currentClickEvents.filter((_, index) => index !== eventIndex);
+                        message = `Click event at index ${eventIndex} removed successfully`;
+                        break;
 
-            // 使用Editor的set-property消息设置clickEvents
-            // 找到Button组件在组件数组中的索引位置
-            const buttonIndex = refreshedComponents.data.components.findIndex((comp: any) => comp.type === 'cc.Button');
+                    case 'clear':
+                        updatedClickEvents = [];
+                        message = `All click events cleared successfully (removed ${currentClickEvents.length} events)`;
+                        break;
 
-            if (buttonIndex === -1) {
-                return { success: false, error: 'Button component index not found' };
-            }
+                    default:
+                        resolve({ success: false, error: `Unknown operation: ${operation}` });
+                        return;
+                }
 
-            console.log(`Setting clickEvents for Button at index ${buttonIndex}, operation: ${operation}`);
-            console.log(`Previous event count: ${previousEventCount}, New event count: ${updatedClickEvents.length}`);
+                // 使用Editor的set-property消息设置事件
+                // 找到事件组件在组件数组中的索引位置
+                const buttonIndex = refreshedComponents.data.components.findIndex((comp: any) => comp.type === eventComponentType);
 
-            // 使用正确的编辑器API格式，根据引擎源码分析的结果
-            try {
-                const result = await Editor.Message.request('scene', 'set-property', {
+                if (buttonIndex === -1) {
+                    resolve({ success: false, error: `${eventComponentType} component index not found` });
+                    return;
+                }
+
+                console.log(`Setting ${eventsPropertyName} for ${eventComponentType} at index ${buttonIndex}, operation: ${operation}`);
+                console.log(`Previous event count: ${previousEventCount}, New event count: ${updatedClickEvents.length}`);
+
+                // 使用正确的编辑器API格式，根据引擎源码分析的结果
+                Editor.Message.request('scene', 'set-property', {
                     uuid: nodeUuid,
-                    path: `__comps__.${buttonIndex}.clickEvents`,
+                    path: `__comps__.${buttonIndex}.${eventsPropertyName}`,
                     dump: {
                         type: 'cc.ClickEvent',
                         isArray: true,
                         value: updatedClickEvents
                     }
+                }).then(async () => {
+
+                    // 等待一段时间让Editor完成更新
+                    await new Promise(resolve => setTimeout(resolve, 300));
+
+                    // 重新获取组件状态以验证修改是否成功
+                    const verifyComponents = await this.getComponents(nodeUuid);
+                    if (!verifyComponents.success || !verifyComponents.data?.components) {
+                        resolve({
+                            success: false,
+                            error: 'Failed to verify click event changes - cannot retrieve component data'
+                        });
+                        return;
+                    }
+
+                    const verifyButton = verifyComponents.data.components.find((comp: any) => comp.type === eventComponentType);
+                    if (!verifyButton) {
+                        resolve({
+                            success: false,
+                            error: `Failed to verify event changes - ${eventComponentType} component not found`
+                        });
+                        return;
+                    }
+
+                    // 获取更新后的事件数组
+                    let verifiedClickEvents: any[] = [];
+                    if (verifyButton.properties[eventsPropertyName] && verifyButton.properties[eventsPropertyName].value) {
+                        verifiedClickEvents = Array.isArray(verifyButton.properties[eventsPropertyName].value)
+                            ? verifyButton.properties[eventsPropertyName].value
+                            : [];
+                    }
+
+                    const verifiedEventCount = verifiedClickEvents.length;
+                    console.log(`Verification - Expected event count: ${updatedClickEvents.length}, Actual event count: ${verifiedEventCount}`);
+
+                    // 验证事件数量是否正确
+                    let verificationSuccess = false;
+                    switch (operation) {
+                        case 'add':
+                            verificationSuccess = verifiedEventCount === previousEventCount + 1;
+                            // 额外验证新增事件的 _componentId 和 handler 是否正确
+                            if (verificationSuccess && componentName && handlerName) {
+                                const addedEvent = verifiedClickEvents[verifiedEventCount - 1];
+                                if (addedEvent?.value) {
+                                    const actualCompId = addedEvent.value._componentId?.value;
+                                    const actualHandler = addedEvent.value.handler?.value;
+                                    if (actualCompId !== componentName || actualHandler !== handlerName) {
+                                        verificationSuccess = false;
+                                        console.log(`[configureClickEvent] Add verification content mismatch: componentId=${actualCompId} (expected ${componentName}), handler=${actualHandler} (expected ${handlerName})`);
+                                    }
+                                }
+                            }
+                            break;
+                        case 'remove':
+                            verificationSuccess = verifiedEventCount === previousEventCount - 1;
+                            break;
+                        case 'clear':
+                            verificationSuccess = verifiedEventCount === 0;
+                            break;
+                        case 'modify':
+                            verificationSuccess = verifiedEventCount === previousEventCount;
+                            // 对于修改操作，还需要验证具体的修改是否生效
+                            if (verificationSuccess && eventIndex !== undefined && verifiedClickEvents[eventIndex]) {
+                                const modifiedEvent = verifiedClickEvents[eventIndex];
+                                if (targetNodeUuid !== undefined && modifiedEvent.value.target.value.uuid !== targetNodeUuid) {
+                                    verificationSuccess = false;
+                                    console.log(`Modify verification failed: target UUID mismatch`);
+                                }
+                                if (componentName !== undefined && modifiedEvent.value._componentId.value !== componentName) {
+                                    verificationSuccess = false;
+                                    console.log(`Modify verification failed: component name mismatch`);
+                                }
+                                if (handlerName !== undefined && modifiedEvent.value.handler.value !== handlerName) {
+                                    verificationSuccess = false;
+                                    console.log(`Modify verification failed: handler name mismatch`);
+                                }
+                                if (customEventData !== undefined && modifiedEvent.value.customEventData.value !== customEventData) {
+                                    verificationSuccess = false;
+                                    console.log(`Modify verification failed: custom data mismatch`);
+                                }
+                            }
+                            break;
+                    }
+
+                    if (verificationSuccess) {
+                        const result: any = {
+                            success: true,
+                            message: message + ' (verified)',
+                            data: {
+                                nodeUuid,
+                                operation,
+                                previousEventCount: previousEventCount,
+                                newEventCount: verifiedEventCount,
+                                verified: true,
+                                clickEvents: verifiedClickEvents
+                            }
+                        };
+                        if (handlerWarning) {
+                            result.data.warning = handlerWarning;
+                            result.message += ` WARNING: ${handlerWarning}`;
+                        }
+                        resolve(result);
+                    } else {
+                        resolve({
+                            success: false,
+                            error: `Click event ${operation} operation failed verification. Expected ${updatedClickEvents.length} events, but found ${verifiedEventCount} events.`,
+                            data: {
+                                nodeUuid,
+                                operation,
+                                expectedEventCount: updatedClickEvents.length,
+                                actualEventCount: verifiedEventCount,
+                                previousEventCount: previousEventCount
+                            }
+                        });
+                    }
+                }).catch((err: Error) => {
+                    resolve({
+                        success: false,
+                        error: `Editor API error: ${err.message}`
+                    });
                 });
-                console.log('set-property result:', result);
 
-                // 等待一段时间让Editor完成更新
-                await new Promise(r => setTimeout(r, 300));
-
-                // 重新获取组件状态以验证修改是否成功
-                const verifyComponents = await this.getComponents(nodeUuid);
-                if (!verifyComponents.success || !verifyComponents.data?.components) {
-                    return {
-                        success: false,
-                        error: 'Failed to verify click event changes - cannot retrieve component data'
-                    };
-                }
-
-                const verifyButton = verifyComponents.data.components.find((comp: any) => comp.type === 'cc.Button');
-                if (!verifyButton) {
-                    return {
-                        success: false,
-                        error: 'Failed to verify click event changes - Button component not found'
-                    };
-                }
-
-                // 获取更新后的clickEvents
-                let verifiedClickEvents: any[] = [];
-                if (verifyButton.properties.clickEvents && verifyButton.properties.clickEvents.value) {
-                    verifiedClickEvents = Array.isArray(verifyButton.properties.clickEvents.value)
-                        ? verifyButton.properties.clickEvents.value
-                        : [];
-                }
-
-                const verifiedEventCount = verifiedClickEvents.length;
-                console.log(`Verification - Expected event count: ${updatedClickEvents.length}, Actual event count: ${verifiedEventCount}`);
-
-                // 验证事件数量是否正确
-                let verificationSuccess = false;
-                switch (operation) {
-                    case 'add':
-                        verificationSuccess = verifiedEventCount === previousEventCount + 1;
-                        break;
-                    case 'remove':
-                        verificationSuccess = verifiedEventCount === previousEventCount - 1;
-                        break;
-                    case 'clear':
-                        verificationSuccess = verifiedEventCount === 0;
-                        break;
-                    case 'modify':
-                        verificationSuccess = verifiedEventCount === previousEventCount;
-                        // 对于修改操作，还需要验证具体的修改是否生效
-                        if (verificationSuccess && eventIndex !== undefined && verifiedClickEvents[eventIndex]) {
-                            const modifiedEvent = verifiedClickEvents[eventIndex];
-                            if (targetNodeUuid !== undefined && modifiedEvent.value.target.value.uuid !== targetNodeUuid) {
-                                verificationSuccess = false;
-                                console.log(`Modify verification failed: target UUID mismatch`);
-                            }
-                            if (componentName !== undefined && modifiedEvent.value._componentId.value !== componentName) {
-                                verificationSuccess = false;
-                                console.log(`Modify verification failed: component name mismatch`);
-                            }
-                            if (handlerName !== undefined && modifiedEvent.value.handler.value !== handlerName) {
-                                verificationSuccess = false;
-                                console.log(`Modify verification failed: handler name mismatch`);
-                            }
-                            if (customEventData !== undefined && modifiedEvent.value.customEventData.value !== customEventData) {
-                                verificationSuccess = false;
-                                console.log(`Modify verification failed: custom data mismatch`);
-                            }
-                        }
-                        break;
-                }
-
-                if (verificationSuccess) {
-                    return {
-                        success: true,
-                        message: message + ' (verified)',
-                        data: {
-                            nodeUuid,
-                            operation,
-                            previousEventCount: previousEventCount,
-                            newEventCount: verifiedEventCount,
-                            verified: true,
-                            clickEvents: verifiedClickEvents
-                        }
-                    };
-                } else {
-                    return {
-                        success: false,
-                        error: `Click event ${operation} operation failed verification. Expected ${updatedClickEvents.length} events, but found ${verifiedEventCount} events.`,
-                        data: {
-                            nodeUuid,
-                            operation,
-                            expectedEventCount: updatedClickEvents.length,
-                            actualEventCount: verifiedEventCount,
-                            previousEventCount: previousEventCount
-                        }
-                    };
-                }
             } catch (err: any) {
-                return {
+                resolve({
                     success: false,
-                    error: `Editor API error: ${err.message}`
-                };
+                    error: `Configuration error: ${err.message}`,
+                    instruction: guideHint('component', 'click_event')
+                });
             }
-
-        } catch (err: any) {
-            return {
-                success: false,
-                error: `Configuration error: ${err.message}`
-            };
-        }
+        });
     }
 }

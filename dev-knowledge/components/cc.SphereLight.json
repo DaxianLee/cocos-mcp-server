@@ -1,0 +1,59 @@
+{
+  "description": "SphereLight component (extends Light)",
+  "inherits": "Light",
+  "properties": {
+    "luminousFlux": {
+      "type": "Float",
+      "description": "Luminous flux of the light.",
+      "default": 1700
+    },
+    "luminance": {
+      "type": "Float",
+      "description": "Luminance of the light.",
+      "default": 1913.8445799108247
+    },
+    "term": {
+      "type": "Float",
+      "description": "The photometric term currently being used.",
+      "default": 0
+    },
+    "size": {
+      "type": "Float",
+      "description": "Size of the light.",
+      "default": 0.15
+    },
+    "range": {
+      "type": "Float",
+      "description": "Range of the light.",
+      "default": 1
+    },
+    "color": {
+      "type": "cc.Color",
+      "description": "The color of the light.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "useColorTemperature": {
+      "type": "Boolean",
+      "description": "Whether to enable light color temperature.",
+      "default": false
+    },
+    "colorTemperature": {
+      "type": "Float",
+      "description": "The light color temperature.",
+      "default": 6550
+    },
+    "visibility": {
+      "type": "Float",
+      "description": "Visibility mask of the light, declaring a set of node layers that will be visible to this light.",
+      "default": -325058561
+    }
+  },
+  "usage": {
+    "notes": []
+  }
+}

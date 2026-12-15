@@ -1,0 +1,144 @@
+{
+  "description": "Label component (extends UIRenderer)",
+  "inherits": "UIRenderer",
+  "properties": {
+    "string": {
+      "type": "String",
+      "description": "Content string of label.",
+      "default": "label"
+    },
+    "horizontalAlign": {
+      "type": "Enum",
+      "description": "Horizontal Alignment of label.",
+      "default": 1
+    },
+    "verticalAlign": {
+      "type": "Enum",
+      "description": "Vertical Alignment of label.",
+      "default": 1
+    },
+    "actualFontSize": {
+      "type": "Float",
+      "description": "The actual rendering font size in shrink mode."
+    },
+    "fontSize": {
+      "type": "Float",
+      "description": "Font size of label.",
+      "default": 40
+    },
+    "lineHeight": {
+      "type": "Float",
+      "description": "Line Height of label.",
+      "default": 40
+    },
+    "spacingX": {
+      "type": "Float",
+      "description": "The spacing between text characters, only available in BMFont.",
+      "default": 0
+    },
+    "overflow": {
+      "type": "Enum",
+      "description": "Overflow of label.",
+      "default": 0
+    },
+    "enableWrapText": {
+      "type": "Boolean",
+      "description": "Whether auto wrap label when string width is large than label width.",
+      "default": true
+    },
+    "useSystemFont": {
+      "type": "Boolean",
+      "description": "Whether use system font name or not.",
+      "default": true
+    },
+    "fontFamily": {
+      "type": "String",
+      "description": "Font family of label, only take effect when useSystemFont property is true.",
+      "default": "Arial"
+    },
+    "font": {
+      "type": "cc.Font",
+      "description": "The font of label.",
+      "default": null
+    },
+    "cacheMode": {
+      "type": "Enum",
+      "description": "The cache mode of label. This mode only supports system fonts.",
+      "default": 0
+    },
+    "isBold": {
+      "type": "Boolean",
+      "description": "Whether the font is bold.",
+      "default": false
+    },
+    "isItalic": {
+      "type": "Boolean",
+      "description": "Whether the font is italic.",
+      "default": false
+    },
+    "isUnderline": {
+      "type": "Boolean",
+      "description": "Whether the font is underline.",
+      "default": false
+    },
+    "underlineHeight": {
+      "type": "Float",
+      "description": "The height of underline.",
+      "default": 2
+    },
+    "enableOutline": {
+      "type": "Boolean",
+      "description": "* Outline effect used to change the display, only for system fonts or TTF fonts. * *",
+      "default": false
+    },
+    "outlineColor": {
+      "type": "cc.Color",
+      "description": "Outline color.",
+      "default": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      }
+    },
+    "outlineWidth": {
+      "type": "Float",
+      "description": "Change the outline width.",
+      "default": 2
+    },
+    "enableShadow": {
+      "type": "Boolean",
+      "description": "Shadow effect for Label component, only for system fonts or TTF fonts. Disabled when cache mode is char.",
+      "default": false
+    },
+    "shadowColor": {
+      "type": "cc.Color",
+      "description": "Shadow color.",
+      "default": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      }
+    },
+    "shadowOffset": {
+      "type": "cc.Vec2",
+      "description": "Offset between font and shadow.",
+      "default": {
+        "x": 2,
+        "y": 2
+      }
+    },
+    "shadowBlur": {
+      "type": "Float",
+      "description": "A non-negative float specifying the level of shadow blur.",
+      "default": 2
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "updateRenderData"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "description": "PointToPointConstraint component (extends Constraint)",
+  "inherits": "Constraint",
+  "properties": {
+    "pivotA": {
+      "type": "cc.Vec3",
+      "description": "The pivot point of the constraint in the local coordinate system of the attached rigid body.",
+      "default": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "pivotB": {
+      "type": "cc.Vec3",
+      "description": "The pivot point of the constraint in the local coordinate system of the connected rigid body.",
+      "default": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "new",
+    "returnToPool"
+  ]
+}

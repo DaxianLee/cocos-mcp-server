@@ -1,6 +1,16 @@
 import { join } from 'path';
 module.paths.push(join(Editor.App.path, 'node_modules'));
 
+// getChildByUuid only searches direct children. Editor operations also target nested nodes.
+function findNode(root: any, uuid: string): any {
+    if (!root || root.uuid === uuid) return root;
+    for (const child of root.children || []) {
+        const match = findNode(child, uuid);
+        if (match) return match;
+    }
+    return null;
+}
+
 export const methods: { [key: string]: (...any: any) => any } = {
     /**
      * Create a new scene
@@ -29,7 +39,7 @@ export const methods: { [key: string]: (...any: any) => any } = {
             }
 
             // Find node by UUID
-            const node = scene.getChildByUuid(nodeUuid);
+            const node = findNode(scene, nodeUuid);
             if (!node) {
                 return { success: false, error: `Node with UUID ${nodeUuid} not found` };
             }
@@ -42,8 +52,8 @@ export const methods: { [key: string]: (...any: any) => any } = {
 
             // Add component
             const component = node.addComponent(ComponentClass);
-            return { 
-                success: true, 
+            return {
+                success: true,
                 message: `Component ${componentType} added successfully`,
                 data: { componentId: component.uuid }
             };
@@ -63,7 +73,7 @@ export const methods: { [key: string]: (...any: any) => any } = {
                 return { success: false, error: 'No active scene' };
             }
 
-            const node = scene.getChildByUuid(nodeUuid);
+            const node = findNode(scene, nodeUuid);
             if (!node) {
                 return { success: false, error: `Node with UUID ${nodeUuid} not found` };
             }
@@ -86,40 +96,6 @@ export const methods: { [key: string]: (...any: any) => any } = {
     },
 
     /**
-     * Create a new node
-     */
-    createNode(name: string, parentUuid?: string) {
-        try {
-            const { director, Node } = require('cc');
-            const scene = director.getScene();
-            if (!scene) {
-                return { success: false, error: 'No active scene' };
-            }
-
-            const node = new Node(name);
-            
-            if (parentUuid) {
-                const parent = scene.getChildByUuid(parentUuid);
-                if (parent) {
-                    parent.addChild(node);
-                } else {
-                    scene.addChild(node);
-                }
-            } else {
-                scene.addChild(node);
-            }
-
-            return { 
-                success: true, 
-                message: `Node ${name} created successfully`,
-                data: { uuid: node.uuid, name: node.name }
-            };
-        } catch (error: any) {
-            return { success: false, error: error.message };
-        }
-    },
-
-    /**
      * Get node information
      */
     getNodeInfo(nodeUuid: string) {
@@ -130,7 +106,7 @@ export const methods: { [key: string]: (...any: any) => any } = {
                 return { success: false, error: 'No active scene' };
             }
 
-            const node = scene.getChildByUuid(nodeUuid);
+            const node = findNode(scene, nodeUuid);
             if (!node) {
                 return { success: false, error: `Node with UUID ${nodeUuid} not found` };
             }
@@ -176,12 +152,12 @@ export const methods: { [key: string]: (...any: any) => any } = {
                     active: node.active,
                     parent: node.parent?.uuid
                 });
-                
+
                 node.children.forEach((child: any) => collectNodes(child));
             };
 
             scene.children.forEach((child: any) => collectNodes(child));
-            
+
             return { success: true, data: nodes };
         } catch (error: any) {
             return { success: false, error: error.message };
@@ -243,8 +219,43 @@ export const methods: { [key: string]: (...any: any) => any } = {
     },
 
     /**
-     * Set node property
+     * 设置节点在父节点下的排序位置。
+     * 必须在场景脚本里做：editor 的 set-property 写 _siblingIndex 不生效，
+     * execute-component-method 又只对组件有效（Node 不是组件）。这里能直接
+     * 拿到引擎的 Node 实例调原生 setSiblingIndex。
      */
+    setSiblingIndex(nodeUuid: string, siblingIndex: number) {
+        try {
+            const { director } = require('cc');
+            const scene = director.getScene();
+            if (!scene) {
+                return { success: false, error: 'No active scene' };
+            }
+
+            const node = findNode(scene, nodeUuid);
+            if (!node) {
+                return { success: false, error: `Node with UUID ${nodeUuid} not found` };
+            }
+            if (!node.parent) {
+                return { success: false, error: 'Node has no parent; cannot reorder' };
+            }
+
+            const count = node.parent.children.length;
+            // 负数或越界按"排到末尾"处理，与引擎语义一致
+            const target = (siblingIndex < 0 || siblingIndex >= count) ? count - 1 : siblingIndex;
+            node.setSiblingIndex(target);
+
+            const actual = node.parent.children.indexOf(node);
+            return {
+                success: actual === target,
+                message: `Sibling index set to ${actual}`,
+                data: { uuid: nodeUuid, requested: siblingIndex, actual, siblingCount: count }
+            };
+        } catch (error: any) {
+            return { success: false, error: error.message };
+        }
+    },
+
     setNodeProperty(nodeUuid: string, property: string, value: any) {
         try {
             const { director } = require('cc');
@@ -253,7 +264,7 @@ export const methods: { [key: string]: (...any: any) => any } = {
                 return { success: false, error: 'No active scene' };
             }
 
-            const node = scene.getChildByUuid(nodeUuid);
+            const node = findNode(scene, nodeUuid);
             if (!node) {
                 return { success: false, error: `Node with UUID ${nodeUuid} not found` };
             }
@@ -274,9 +285,9 @@ export const methods: { [key: string]: (...any: any) => any } = {
                 (node as any)[property] = value;
             }
 
-            return { 
-                success: true, 
-                message: `Property '${property}' updated successfully` 
+            return {
+                success: true,
+                message: `Property '${property}' updated successfully`
             };
         } catch (error: any) {
             return { success: false, error: error.message };
@@ -324,37 +335,6 @@ export const methods: { [key: string]: (...any: any) => any } = {
     },
 
     /**
-     * Create prefab from node
-     */
-    createPrefabFromNode(nodeUuid: string, prefabPath: string) {
-        try {
-            const { director, instantiate } = require('cc');
-            const scene = director.getScene();
-            if (!scene) {
-                return { success: false, error: 'No active scene' };
-            }
-
-            const node = scene.getChildByUuid(nodeUuid);
-            if (!node) {
-                return { success: false, error: `Node with UUID ${nodeUuid} not found` };
-            }
-
-            // 注意：这里只是一个模拟实现，因为运行时环境下无法直接创建预制体文件
-            // 真正的预制体创建需要Editor API支持
-            return {
-                success: true,
-                data: {
-                    prefabPath: prefabPath,
-                    sourceNodeUuid: nodeUuid,
-                    message: `Prefab created from node '${node.name}' at ${prefabPath}`
-                }
-            };
-        } catch (error: any) {
-            return { success: false, error: error.message };
-        }
-    },
-
-    /**
      * Set component property
      */
     setComponentProperty(nodeUuid: string, componentType: string, property: string, value: any) {
@@ -364,7 +344,7 @@ export const methods: { [key: string]: (...any: any) => any } = {
             if (!scene) {
                 return { success: false, error: 'No active scene' };
             }
-            const node = scene.getChildByUuid(nodeUuid);
+            const node = findNode(scene, nodeUuid);
             if (!node) {
                 return { success: false, error: `Node with UUID ${nodeUuid} not found` };
             }

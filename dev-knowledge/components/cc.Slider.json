@@ -1,0 +1,29 @@
+{
+  "description": "Slider component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "handle": {
+      "type": "cc.Sprite",
+      "description": "The \"handle\" part of the slider.",
+      "default": null
+    },
+    "direction": {
+      "type": "Float",
+      "description": "The slider direction.",
+      "default": 0
+    },
+    "progress": {
+      "type": "Float",
+      "description": "The current progress of the slider. The valid value is between 0-1.",
+      "default": 0.1
+    },
+    "slideEvents": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "The slider slide events' callback array.",
+      "default": []
+    }
+  },
+  "usage": {
+    "notes": []
+  }
+}

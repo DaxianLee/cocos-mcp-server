@@ -1,0 +1,145 @@
+{
+  "description": "ParticleSystem component (extends ModelRenderer)",
+  "inherits": "ModelRenderer",
+  "properties": {
+    "capacity": {
+      "type": "Float",
+      "description": "Maximum particle capacity to generate."
+    },
+    "startColor": {
+      "type": "Enum",
+      "description": "The initial color of the particle."
+    },
+    "scaleSpace": {
+      "type": "Enum",
+      "description": "The space of particle scaling."
+    },
+    "startSize3D": {
+      "type": "Boolean",
+      "description": "Whether to modify particle size on XYZ axis."
+    },
+    "startSizeX": {
+      "type": "Enum",
+      "description": "The initial X size of the particle."
+    },
+    "startSizeY": {
+      "type": "Enum",
+      "description": "The initial Y size of the particle."
+    },
+    "startSizeZ": {
+      "type": "Enum",
+      "description": "The initial Z size of the particle."
+    },
+    "startSpeed": {
+      "type": "Enum",
+      "description": "The initial velocity of the particle."
+    },
+    "startRotation3D": {
+      "type": "Boolean",
+      "description": "Whether to modify particle rotation on XYZ axis."
+    },
+    "startRotationX": {
+      "type": "Enum",
+      "description": "The initial rotation angle of the particle on X axis."
+    },
+    "startRotationY": {
+      "type": "Enum",
+      "description": "The initial rotation angle of the particle on Y axis."
+    },
+    "startRotationZ": {
+      "type": "Enum",
+      "description": "The initial rotation angle of the particle on Z axis."
+    },
+    "startDelay": {
+      "type": "Enum",
+      "description": "The time delay to start emission after the particle system starts running."
+    },
+    "startLifetime": {
+      "type": "Enum",
+      "description": "Particle life time."
+    },
+    "duration": {
+      "type": "Float",
+      "description": "Particle system duration time."
+    },
+    "loop": {
+      "type": "Boolean",
+      "description": "Whether the particle system is looping."
+    },
+    "prewarm": {
+      "type": "Boolean",
+      "description": "Play one round before start this particle system."
+    },
+    "simulationSpace": {
+      "type": "Float",
+      "description": "The simulation space of the particle system, it could be world, local or custom."
+    },
+    "simulationSpeed": {
+      "type": "Float",
+      "description": "The simulation speed of the particle system."
+    },
+    "playOnAwake": {
+      "type": "Boolean",
+      "description": "Automatically start playing after particle system initialized."
+    },
+    "gravityModifier": {
+      "type": "Enum",
+      "description": "The gravity of the particle system."
+    },
+    "rateOverTime": {
+      "type": "Enum",
+      "description": "The value curve of emission rate over time."
+    },
+    "rateOverDistance": {
+      "type": "Enum",
+      "description": "The value curve of emission rate over distance."
+    },
+    "bursts": {
+      "type": "Object",
+      "description": "Burst triggers of the particle system."
+    },
+    "renderCulling": {
+      "type": "Boolean",
+      "description": "Enable particle culling switch. Open it to enable particle culling. If enabled will generate emitter bounding box and emitters outside the frustum will be culled."
+    },
+    "cullingMode": {
+      "type": "Float",
+      "description": "Particle culling mode option. Includes pause, pause and catchup, always simulate."
+    },
+    "aabbHalfX": {
+      "type": "Float",
+      "description": "Particle bounding box half width."
+    },
+    "aabbHalfY": {
+      "type": "Float",
+      "description": "Particle bounding box half height."
+    },
+    "aabbHalfZ": {
+      "type": "Float",
+      "description": "Particle bounding box half depth."
+    },
+    "dataCulling": {
+      "type": "Boolean",
+      "description": "Culling module data before serialize."
+    },
+    "sharedMaterials": {
+      "type": "Object",
+      "description": "sharedMaterials"
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "onFocusInEditor",
+    "play",
+    "pause",
+    "stopEmitting",
+    "stop",
+    "clear",
+    "getParticleCount",
+    "setCustomData1",
+    "setCustomData2",
+    "getNoisePreview"
+  ]
+}

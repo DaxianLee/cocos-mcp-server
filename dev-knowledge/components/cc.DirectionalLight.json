@@ -1,0 +1,129 @@
+{
+  "description": "DirectionalLight component (extends Light)",
+  "inherits": "Light",
+  "properties": {
+    "illuminance": {
+      "type": "Float",
+      "description": "The light source intensity.",
+      "default": 65000
+    },
+    "shadowEnabled": {
+      "type": "Boolean",
+      "description": "Whether activate real time shadow.",
+      "default": false
+    },
+    "shadowPcf": {
+      "type": "Float",
+      "description": "The shadow pcf for real time shadow.",
+      "default": 0
+    },
+    "shadowBias": {
+      "type": "Float",
+      "description": "The shadow map sampler offset for real time shadow.",
+      "default": 0.00001
+    },
+    "shadowNormalBias": {
+      "type": "Float",
+      "description": "The global normal bias for real time shadow.",
+      "default": 0
+    },
+    "shadowSaturation": {
+      "type": "Float",
+      "description": "The shadow color saturation for real time shadow.",
+      "default": 1
+    },
+    "shadowDistance": {
+      "type": "Float",
+      "description": "The potential shadow distance from the camera for real time shadow.",
+      "default": 50
+    },
+    "shadowInvisibleOcclusionRange": {
+      "type": "Float",
+      "description": "The occlusion range for real time shadow.",
+      "default": 200
+    },
+    "csmLevel": {
+      "type": "Float",
+      "description": "get or set shadow CSM level",
+      "default": 4
+    },
+    "enableCSM": {
+      "type": "Boolean",
+      "description": "enable csm",
+      "default": true
+    },
+    "csmLayerLambda": {
+      "type": "Float",
+      "description": "get or set shadow CSM level ratio",
+      "default": 0.75
+    },
+    "csmOptimizationMode": {
+      "type": "Float",
+      "description": "get or set shadow CSM performance optimization mode",
+      "default": 2
+    },
+    "shadowFixedArea": {
+      "type": "Boolean",
+      "description": "Whether to use fixed area shadow in real time shadow.",
+      "default": false
+    },
+    "shadowNear": {
+      "type": "Float",
+      "description": "The near clip plane of the shadow camera for fixed area shadow",
+      "default": 0.1
+    },
+    "shadowFar": {
+      "type": "Float",
+      "description": "The far clip plane of the shadow camera for fixed area shadow.",
+      "default": 10
+    },
+    "shadowOrthoSize": {
+      "type": "Float",
+      "description": "The orthogonal size of the shadow camera for fixed area shadow.",
+      "default": 5
+    },
+    "csmAdvancedOptions": {
+      "type": "Boolean",
+      "description": "Enabled shadow advanced options",
+      "default": false
+    },
+    "csmLayersTransition": {
+      "type": "Boolean",
+      "description": "Enabled csm layers transition",
+      "default": false
+    },
+    "csmTransitionRange": {
+      "type": "Float",
+      "description": "get or set csm layers transition range",
+      "default": 0.05
+    },
+    "color": {
+      "type": "cc.Color",
+      "description": "The color of the light.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "useColorTemperature": {
+      "type": "Boolean",
+      "description": "Whether to enable light color temperature.",
+      "default": false
+    },
+    "colorTemperature": {
+      "type": "Float",
+      "description": "The light color temperature.",
+      "default": 6550
+    },
+    "visibility": {
+      "type": "Float",
+      "description": "Visibility mask of the light, declaring a set of node layers that will be visible to this light.",
+      "default": -325058561
+    }
+  },
+  "usage": {
+    "notes": []
+  }
+}

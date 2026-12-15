@@ -1,0 +1,30 @@
+{
+  "description": "LODGroup component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "objectSize": {
+      "type": "Float",
+      "description": "Get current AABB's size.",
+      "default": 0
+    },
+    "LODs": {
+      "type": "Object",
+      "description": "Get LOD array config.",
+      "default": []
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "insertLOD",
+    "eraseLOD",
+    "getLOD",
+    "setLOD",
+    "recalculateBounds",
+    "resetObjectSize",
+    "forceLOD",
+    "forceLODs",
+    "onRestore"
+  ]
+}

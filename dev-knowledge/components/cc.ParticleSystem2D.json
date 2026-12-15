@@ -1,0 +1,276 @@
+{
+  "description": "ParticleSystem2D component (extends UIRenderer)",
+  "inherits": "UIRenderer",
+  "properties": {
+    "custom": {
+      "type": "Boolean",
+      "description": "If set custom to true, then use custom properties instead of read particle file.",
+      "default": false
+    },
+    "file": {
+      "type": "cc.ParticleAsset",
+      "description": "The plist file.",
+      "default": null
+    },
+    "spriteFrame": {
+      "type": "cc.SpriteFrame",
+      "description": "SpriteFrame used for particles display",
+      "default": null
+    },
+    "totalParticles": {
+      "type": "Float",
+      "description": "Maximum particles of the system.",
+      "default": 150
+    },
+    "duration": {
+      "type": "Float",
+      "description": "How many seconds the emitter wil run. -1 means 'forever'.",
+      "default": -1
+    },
+    "emissionRate": {
+      "type": "Float",
+      "description": "Emission rate of the particles.",
+      "default": 10
+    },
+    "life": {
+      "type": "Float",
+      "description": "Life of each particle setter.",
+      "default": 1
+    },
+    "lifeVar": {
+      "type": "Float",
+      "description": "Variation of life.",
+      "default": 0
+    },
+    "startColor": {
+      "type": "cc.Color",
+      "description": "Start color of each particle.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "startColorVar": {
+      "type": "cc.Color",
+      "description": "Variation of the start color.",
+      "default": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+      }
+    },
+    "color": {
+      "type": "cc.Color",
+      "description": "color",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "endColor": {
+      "type": "cc.Color",
+      "description": "Ending color of each particle.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 0
+      }
+    },
+    "endColorVar": {
+      "type": "cc.Color",
+      "description": "Variation of the end color.",
+      "default": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 0
+      }
+    },
+    "angle": {
+      "type": "Float",
+      "description": "Angle of each particle setter.",
+      "default": 90
+    },
+    "angleVar": {
+      "type": "Float",
+      "description": "Variation of angle of each particle setter.",
+      "default": 20
+    },
+    "startSize": {
+      "type": "Float",
+      "description": "Start size in pixels of each particle.",
+      "default": 50
+    },
+    "startSizeVar": {
+      "type": "Float",
+      "description": "Variation of start size in pixels.",
+      "default": 0
+    },
+    "endSize": {
+      "type": "Float",
+      "description": "End size in pixels of each particle.",
+      "default": 0
+    },
+    "endSizeVar": {
+      "type": "Float",
+      "description": "Variation of end size in pixels.",
+      "default": 0
+    },
+    "startSpin": {
+      "type": "Float",
+      "description": "Start angle of each particle.",
+      "default": 0
+    },
+    "startSpinVar": {
+      "type": "Float",
+      "description": "Variation of start angle.",
+      "default": 0
+    },
+    "endSpin": {
+      "type": "Float",
+      "description": "End angle of each particle.",
+      "default": 0
+    },
+    "endSpinVar": {
+      "type": "Float",
+      "description": "Variation of end angle.",
+      "default": 0
+    },
+    "sourcePos": {
+      "type": "cc.Vec2",
+      "description": "Source position of the emitter.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "posVar": {
+      "type": "cc.Vec2",
+      "description": "Variation of source position.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "positionType": {
+      "type": "Float",
+      "description": "Particles movement type.",
+      "default": 0
+    },
+    "preview": {
+      "type": "Boolean",
+      "description": "Preview particle system effect.",
+      "default": true
+    },
+    "emitterMode": {
+      "type": "Float",
+      "description": "Particles emitter modes.",
+      "default": 0
+    },
+    "gravity": {
+      "type": "cc.Vec2",
+      "description": "Gravity of the emitter.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "speed": {
+      "type": "Float",
+      "description": "Speed of the emitter.",
+      "default": 180
+    },
+    "speedVar": {
+      "type": "Float",
+      "description": "Variation of the speed.",
+      "default": 50
+    },
+    "tangentialAccel": {
+      "type": "Float",
+      "description": "Tangential acceleration of each particle. Only available in 'Gravity' mode.",
+      "default": 80
+    },
+    "tangentialAccelVar": {
+      "type": "Float",
+      "description": "Variation of the tangential acceleration.",
+      "default": 0
+    },
+    "radialAccel": {
+      "type": "Float",
+      "description": "Acceleration of each particle. Only available in 'Gravity' mode.",
+      "default": 0
+    },
+    "radialAccelVar": {
+      "type": "Float",
+      "description": "Variation of the radial acceleration.",
+      "default": 0
+    },
+    "rotationIsDir": {
+      "type": "Boolean",
+      "description": "Indicate whether the rotation of each particle equals to its direction. Only available in 'Gravity' mode.",
+      "default": false
+    },
+    "startRadius": {
+      "type": "Float",
+      "description": "Starting radius of the particles. Only available in 'Radius' mode.",
+      "default": 0
+    },
+    "startRadiusVar": {
+      "type": "Float",
+      "description": "Variation of the starting radius.",
+      "default": 0
+    },
+    "endRadius": {
+      "type": "Float",
+      "description": "Ending radius of the particles. Only available in 'Radius' mode.",
+      "default": 0
+    },
+    "endRadiusVar": {
+      "type": "Float",
+      "description": "Variation of the ending radius.",
+      "default": 0
+    },
+    "rotatePerS": {
+      "type": "Float",
+      "description": "Number of degrees to rotate a particle around the source pos per second. Only available in 'Radius' mode.",
+      "default": 0
+    },
+    "rotatePerSVar": {
+      "type": "Float",
+      "description": "Variation of the degrees to rotate a particle around the source pos per second.",
+      "default": 0
+    },
+    "aspectRatio": {
+      "type": "Float",
+      "description": "aspectRatio"
+    },
+    "playOnLoad": {
+      "type": "Boolean",
+      "description": "If set to true, the particle system will automatically start playing on onLoad.",
+      "default": true
+    },
+    "autoRemoveOnFinish": {
+      "type": "Boolean",
+      "description": "Indicate whether the owner node will be auto-removed when it has no particles left.",
+      "default": false
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "onFocusInEditor",
+    "onLostFocusInEditor",
+    "destroyRenderData",
+    "addParticle",
+    "stopSystem",
+    "resetSystem",
+    "isFull"
+  ]
+}

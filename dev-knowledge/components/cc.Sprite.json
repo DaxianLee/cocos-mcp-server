@@ -1,0 +1,65 @@
+{
+  "description": "Sprite component (extends UIRenderer)",
+  "inherits": "UIRenderer",
+  "properties": {
+    "spriteAtlas": {
+      "type": "cc.SpriteAtlas",
+      "description": "The sprite atlas where the sprite is.",
+      "default": null
+    },
+    "spriteFrame": {
+      "type": "cc.SpriteFrame",
+      "description": "The sprite frame of the sprite.",
+      "default": null
+    },
+    "type": {
+      "type": "Enum",
+      "description": "The sprite render type.",
+      "default": 0
+    },
+    "fillType": {
+      "type": "Enum",
+      "description": "The fill type, This will only have any effect if the \"type\" is set to “Sprite.Type.FILLED”.",
+      "default": 0
+    },
+    "fillCenter": {
+      "type": "cc.Vec2",
+      "description": "The fill Center, This will only have any effect if the \"type\" is set to “Sprite.Type.FILLED”.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "fillStart": {
+      "type": "Float",
+      "description": "The fill Start, This will only have any effect if the \"type\" is set to “Sprite.Type.FILLED”.",
+      "default": 0
+    },
+    "fillRange": {
+      "type": "Float",
+      "description": "The fill Range, This will only have any effect if the \"type\" is set to “Sprite.Type.FILLED”.",
+      "default": 0
+    },
+    "trim": {
+      "type": "Boolean",
+      "description": "specify the frame is trimmed or not.",
+      "default": true
+    },
+    "grayscale": {
+      "type": "Boolean",
+      "description": "Grayscale mode.",
+      "default": false
+    },
+    "sizeMode": {
+      "type": "Enum",
+      "description": "Specify the size tracing mode.",
+      "default": 1
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "changeSpriteFrameFromAtlas"
+  ]
+}

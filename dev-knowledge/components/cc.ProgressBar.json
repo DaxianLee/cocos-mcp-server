@@ -1,0 +1,34 @@
+{
+  "description": "ProgressBar component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "barSprite": {
+      "type": "cc.Sprite",
+      "description": "The targeted Sprite which will be changed progressively.",
+      "default": null
+    },
+    "mode": {
+      "type": "Enum",
+      "description": "The progress mode, there are two modes supported now: horizontal and vertical.",
+      "default": 0
+    },
+    "totalLength": {
+      "type": "Float",
+      "description": "The total width or height of the bar sprite.",
+      "default": 1
+    },
+    "progress": {
+      "type": "Float",
+      "description": "The current progress of the bar sprite. The valid value is between 0-1.",
+      "default": 0.1
+    },
+    "reverse": {
+      "type": "Boolean",
+      "description": "Whether reverse the progress direction of the bar sprite.",
+      "default": false
+    }
+  },
+  "usage": {
+    "notes": []
+  }
+}

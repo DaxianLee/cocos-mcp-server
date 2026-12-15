@@ -1,0 +1,89 @@
+{
+  "description": "SpotLight component (extends Light)",
+  "inherits": "Light",
+  "properties": {
+    "luminousFlux": {
+      "type": "Float",
+      "description": "Luminous flux of the light.",
+      "default": 1700
+    },
+    "luminance": {
+      "type": "Float",
+      "description": "Luminance of the light.",
+      "default": 1913.8445799108247
+    },
+    "term": {
+      "type": "Float",
+      "description": "The photometric term currently being used.",
+      "default": 0
+    },
+    "size": {
+      "type": "Float",
+      "description": "Size of the light.",
+      "default": 0.15
+    },
+    "range": {
+      "type": "Float",
+      "description": "Range of the light.",
+      "default": 1
+    },
+    "spotAngle": {
+      "type": "Float",
+      "description": "The spot light cone angle.",
+      "default": 60
+    },
+    "angleAttenuationStrength": {
+      "type": "Float",
+      "description": "The angle attenuation strength of the spot light. The larger the value, the softer the edge, and the smaller the value, the harder the edge.",
+      "default": 0
+    },
+    "shadowEnabled": {
+      "type": "Boolean",
+      "description": "Whether activate shadow",
+      "default": false
+    },
+    "shadowPcf": {
+      "type": "Float",
+      "description": "The pcf level of the shadow generation.",
+      "default": 0
+    },
+    "shadowBias": {
+      "type": "Float",
+      "description": "The depth offset of shadow to avoid moire pattern artifacts",
+      "default": 0.00001
+    },
+    "shadowNormalBias": {
+      "type": "Float",
+      "description": "The normal bias of the shadow map.",
+      "default": 0
+    },
+    "color": {
+      "type": "cc.Color",
+      "description": "The color of the light.",
+      "default": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      }
+    },
+    "useColorTemperature": {
+      "type": "Boolean",
+      "description": "Whether to enable light color temperature.",
+      "default": false
+    },
+    "colorTemperature": {
+      "type": "Float",
+      "description": "The light color temperature.",
+      "default": 6550
+    },
+    "visibility": {
+      "type": "Float",
+      "description": "Visibility mask of the light, declaring a set of node layers that will be visible to this light.",
+      "default": -325058561
+    }
+  },
+  "usage": {
+    "notes": []
+  }
+}

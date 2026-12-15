@@ -1,4 +1,6 @@
 import { ToolDefinition, ToolResponse, ToolExecutor, SceneInfo } from '../types';
+import { ensureCanvasAndCamera } from './cocos/utils/scene-setup';
+import { queryComponentsList, queryAssets } from '../compat/api-adapter';
 
 export class SceneTools implements ToolExecutor {
     getTools(): ToolDefinition[] {
@@ -6,7 +8,7 @@ export class SceneTools implements ToolExecutor {
             // 1. Scene Management - Basic operations
             {
                 name: 'scene_management',
-                description: 'SCENE MANAGEMENT: Core scene operations for project workflow. COMMON TASKS: get_current for active scene info, get_list to see all scenes, open to switch scenes, save to persist changes, create for new scenes. WORKFLOW: Always save before switching scenes to avoid data loss.',
+                description: 'SCENE MANAGEMENT: Core scene operations for project workflow. COMMON TASKS: get_current for active scene info, get_list to see all scenes, open to switch scenes, save to persist changes, create for new scenes (auto-creates Camera + Canvas). WORKFLOW: Always save before switching scenes to avoid data loss.',
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -82,6 +84,7 @@ export class SceneTools implements ToolExecutor {
                         },
                         args: {
                             type: 'array',
+                            items: { type: 'string' },
                             description: 'Arguments to pass to the method. Each element will be passed as a parameter to the method call.',
                             default: []
                         },
@@ -172,50 +175,70 @@ export class SceneTools implements ToolExecutor {
             case 'scene_query_system':
                 return await this.handleQuerySystem(args);
             default:
-                throw new Error(`Unknown tool: ${toolName}`);
+                return { success: false, error: 'Unknown tool: ' + toolName };
         }
     }
 
+    private async saveBeforeSwitch(): Promise<void> {
+        if (!await Editor.Message.request('scene', 'query-dirty')) return;
+        const current = await Editor.Message.request('scene', 'query-current-scene');
+        const url = current && (current.startsWith('db://') ? current : await Editor.Message.request('asset-db', 'query-url', current));
+        if (!url || !url.endsWith('.scene')) throw new Error('Save the current scene in Creator before switching.');
+        const result = await this.saveScene();
+        if (!result.success) throw new Error(result.error);
+    }
+
+    private async openAndWait(uuid: string): Promise<void> {
+        const opened = await Editor.Message.request('scene', 'open-scene', uuid);
+        if (opened === false) throw new Error('Creator declined to open the scene.');
+        for (let i = 0; i < 40; i++) {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            if (!await Editor.Message.request('scene', 'query-is-ready')) continue;
+            const current = await Editor.Message.request('scene', 'query-current-scene');
+            if (current === uuid || (current?.startsWith('db://') && await Editor.Message.request('asset-db', 'query-uuid', current) === uuid)) return;
+        }
+        throw new Error('Creator did not confirm that the requested scene became active.');
+    }
+
     private async getCurrentScene(): Promise<ToolResponse> {
-        try {
+        return new Promise((resolve) => {
             // 直接使用 query-node-tree 来获取场景信息（这个方法已经验证可用）
-            const tree: any = await Editor.Message.request('scene', 'query-node-tree');
-            if (tree && tree.uuid) {
-                return {
-                    success: true,
-                    data: {
-                        name: tree.name || 'Current Scene',
-                        uuid: tree.uuid,
-                        type: tree.type || 'cc.Scene',
-                        active: tree.active !== undefined ? tree.active : true,
-                        nodeCount: tree.children ? tree.children.length : 0
-                    }
-                };
-            } else {
-                return { success: false, error: 'No scene data available' };
-            }
-        } catch (err: any) {
-            // 备用方案：使用场景脚本
-            try {
+            Editor.Message.request('scene', 'query-node-tree').then((tree: any) => {
+                if (tree && tree.uuid) {
+                    resolve({
+                        success: true,
+                        data: {
+                            name: tree.name || 'Current Scene',
+                            uuid: tree.uuid,
+                            type: tree.type || 'cc.Scene',
+                            active: tree.active !== undefined ? tree.active : true,
+                            nodeCount: tree.children ? tree.children.length : 0
+                        }
+                    });
+                } else {
+                    resolve({ success: false, error: 'No scene data available' });
+                }
+            }).catch((err: Error) => {
+                // 备用方案：使用场景脚本
                 const options = {
                     name: 'cocos-mcp-server',
                     method: 'getCurrentSceneInfo',
                     args: []
                 };
-                const result: any = await Editor.Message.request('scene', 'execute-scene-script', options);
-                return result;
-            } catch (err2: any) {
-                return { success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` };
-            }
-        }
+
+                Editor.Message.request('scene', 'execute-scene-script', options).then((result: any) => {
+                    resolve(result);
+                }).catch((err2: Error) => {
+                    resolve({ success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` });
+                });
+            });
+        });
     }
 
     private async getSceneList(): Promise<ToolResponse> {
         try {
-            const results: any[] = await Editor.Message.request('asset-db', 'query-assets', {
-                pattern: 'db://assets/**/*.scene'
-            });
-            const scenes: SceneInfo[] = results.map(asset => ({
+            const results = await queryAssets('db://assets/**/*.scene');
+            const scenes: SceneInfo[] = (results || []).map((asset: any) => ({
                 name: asset.name,
                 path: asset.url,
                 uuid: asset.uuid
@@ -228,14 +251,14 @@ export class SceneTools implements ToolExecutor {
 
     private async openScene(scenePath: string): Promise<ToolResponse> {
         try {
-            // 首先获取场景的UUID
-            const uuid: string | null = await Editor.Message.request('asset-db', 'query-uuid', scenePath);
+            // Resolve scene UUID
+            const uuid = await Editor.Message.request('asset-db', 'query-uuid', scenePath);
             if (!uuid) {
-                return { success: false, error: 'Scene not found' };
+                return { success: false, error: `Scene not found: ${scenePath}` };
             }
 
-            // 使用正确的 scene API 打开场景 (需要UUID)
-            await Editor.Message.request('scene', 'open-scene', uuid);
+            await this.saveBeforeSwitch();
+            await this.openAndWait(uuid);
             return { success: true, message: `Scene opened: ${scenePath}` };
         } catch (err: any) {
             return { success: false, error: err.message };
@@ -244,8 +267,15 @@ export class SceneTools implements ToolExecutor {
 
     private async saveScene(): Promise<ToolResponse> {
         try {
-            await Editor.Message.request('scene', 'save-scene');
-            return { success: true, message: 'Scene saved successfully' };
+            const saved = await Editor.Message.request('scene', 'save-scene');
+            if (saved === false) return { success: false, error: 'Creator cancelled or rejected the save.' };
+            for (let i = 0; i < 10; i++) {
+                if (await Editor.Message.request('scene', 'query-dirty') === false) {
+                    return { success: true, message: 'Scene saved successfully' };
+                }
+                await new Promise(resolve => setTimeout(resolve, 200));
+            }
+            return { success: false, error: 'Scene still has unsaved changes.' };
         } catch (err: any) {
             return { success: false, error: err.message };
         }
@@ -255,17 +285,22 @@ export class SceneTools implements ToolExecutor {
         // 确保路径以.scene结尾
         const fullPath = savePath.endsWith('.scene') ? savePath : `${savePath}/${sceneName}.scene`;
 
-        // 使用正确的Cocos Creator 3.8场景格式
-        const sceneContent = JSON.stringify([
+        const sceneGlobals: any = {
+            "__type__": "cc.SceneGlobals",
+            "ambient": { "__id__": 3 },
+            "skybox": { "__id__": 4 },
+            "fog": { "__id__": 5 },
+            "octree": { "__id__": 6 },
+        };
+
+        const sceneObjects: any[] = [
             {
                 "__type__": "cc.SceneAsset",
                 "_name": sceneName,
                 "_objFlags": 0,
                 "__editorExtras__": {},
                 "_native": "",
-                "scene": {
-                    "__id__": 1
-                }
+                "scene": { "__id__": 1 }
             },
             {
                 "__type__": "cc.Scene",
@@ -277,86 +312,25 @@ export class SceneTools implements ToolExecutor {
                 "_active": true,
                 "_components": [],
                 "_prefab": null,
-                "_lpos": {
-                    "__type__": "cc.Vec3",
-                    "x": 0,
-                    "y": 0,
-                    "z": 0
-                },
-                "_lrot": {
-                    "__type__": "cc.Quat",
-                    "x": 0,
-                    "y": 0,
-                    "z": 0,
-                    "w": 1
-                },
-                "_lscale": {
-                    "__type__": "cc.Vec3",
-                    "x": 1,
-                    "y": 1,
-                    "z": 1
-                },
+                "_lpos": { "__type__": "cc.Vec3", "x": 0, "y": 0, "z": 0 },
+                "_lrot": { "__type__": "cc.Quat", "x": 0, "y": 0, "z": 0, "w": 1 },
+                "_lscale": { "__type__": "cc.Vec3", "x": 1, "y": 1, "z": 1 },
                 "_mobility": 0,
                 "_layer": 1073741824,
-                "_euler": {
-                    "__type__": "cc.Vec3",
-                    "x": 0,
-                    "y": 0,
-                    "z": 0
-                },
+                "_euler": { "__type__": "cc.Vec3", "x": 0, "y": 0, "z": 0 },
                 "autoReleaseAssets": false,
-                "_globals": {
-                    "__id__": 2
-                },
+                "_globals": { "__id__": 2 },
                 "_id": "scene"
             },
-            {
-                "__type__": "cc.SceneGlobals",
-                "ambient": {
-                    "__id__": 3
-                },
-                "skybox": {
-                    "__id__": 4
-                },
-                "fog": {
-                    "__id__": 5
-                },
-                "octree": {
-                    "__id__": 6
-                }
-            },
+            sceneGlobals,
             {
                 "__type__": "cc.AmbientInfo",
-                "_skyColorHDR": {
-                    "__type__": "cc.Vec4",
-                    "x": 0.2,
-                    "y": 0.5,
-                    "z": 0.8,
-                    "w": 0.520833
-                },
-                "_skyColor": {
-                    "__type__": "cc.Vec4",
-                    "x": 0.2,
-                    "y": 0.5,
-                    "z": 0.8,
-                    "w": 0.520833
-                },
+                "_skyColorHDR": { "__type__": "cc.Vec4", "x": 0.2, "y": 0.5, "z": 0.8, "w": 0.520833 },
+                "_skyColor": { "__type__": "cc.Vec4", "x": 0.2, "y": 0.5, "z": 0.8, "w": 0.520833 },
                 "_skyIllumHDR": 20000,
                 "_skyIllum": 20000,
-                "_groundAlbedoHDR": {
-                    "__type__": "cc.Vec4",
-                    "x": 0.2,
-                    "y": 0.2,
-                    "z": 0.2,
-                    "w": 1
-                },
-                "_groundAlbedo": {
-                    "__type__": "cc.Vec4",
-                    "x": 0.2,
-                    "y": 0.2,
-                    "z": 0.2,
-                    "w": 1
-                }
+                "_groundAlbedoHDR": { "__type__": "cc.Vec4", "x": 0.2, "y": 0.2, "z": 0.2, "w": 1 },
+                "_groundAlbedo": { "__type__": "cc.Vec4", "x": 0.2, "y": 0.2, "z": 0.2, "w": 1 }
             },
             {
                 "__type__": "cc.SkyboxInfo",
@@ -376,13 +350,7 @@ export class SceneTools implements ToolExecutor {
             {
                 "__type__": "cc.FogInfo",
                 "_type": 0,
-                "_fogColor": {
-                    "__type__": "cc.Color",
-                    "r": 200,
-                    "g": 200,
-                    "b": 200,
-                    "a": 255
-                },
+                "_fogColor": { "__type__": "cc.Color", "r": 200, "g": 200, "b": 200, "a": 255 },
                 "_enabled": false,
                 "_fogDensity": 0.3,
                 "_fogStart": 0.5,
@@ -395,82 +363,91 @@ export class SceneTools implements ToolExecutor {
             {
                 "__type__": "cc.OctreeInfo",
                 "_enabled": false,
-                "_minPos": {
-                    "__type__": "cc.Vec3",
-                    "x": -1024,
-                    "y": -1024,
-                    "z": -1024
-                },
-                "_maxPos": {
-                    "__type__": "cc.Vec3",
-                    "x": 1024,
-                    "y": 1024,
-                    "z": 1024
-                },
+                "_minPos": { "__type__": "cc.Vec3", "x": -1024, "y": -1024, "z": -1024 },
+                "_maxPos": { "__type__": "cc.Vec3", "x": 1024, "y": 1024, "z": 1024 },
                 "_depth": 8
             }
-        ], null, 2);
+        ];
+
+        const sceneContent = JSON.stringify(sceneObjects, null, 2);
 
         try {
-            const result: any = await Editor.Message.request('asset-db', 'create-asset', fullPath, sceneContent);
-            // Verify scene creation by checking if it exists
-            try {
-                const sceneList = await this.getSceneList();
-                const createdScene = sceneList.data?.find((scene: any) => scene.uuid === result.uuid);
-                return {
-                    success: true,
-                    data: {
-                        uuid: result.uuid,
-                        url: result.url,
-                        name: sceneName,
-                        message: `Scene '${sceneName}' created successfully`,
-                        sceneVerified: !!createdScene
-                    },
-                    verificationData: createdScene
-                };
-            } catch {
-                return {
-                    success: true,
-                    data: {
-                        uuid: result.uuid,
-                        url: result.url,
-                        name: sceneName,
-                        message: `Scene '${sceneName}' created successfully (verification failed)`
-                    }
-                };
+            // Step 1: Save current scene first to avoid "Save changes?" dialog
+            await this.saveBeforeSwitch();
+
+            // Step 2: Create the scene asset file
+            if (await Editor.Message.request('asset-db', 'query-uuid', fullPath)) {
+                return { success: false, error: 'Scene already exists. Choose a new savePath.' };
             }
+            const result: any = await Editor.Message.request('asset-db', 'create-asset', fullPath, sceneContent, { overwrite: false, rename: false });
+            if (!result || !result.uuid) {
+                return { success: false, error: 'create-asset returned no result' };
+            }
+
+            // Only change the new scene after Creator confirms its identity.
+            let autoCreated: string[];
+            try {
+                await this.openAndWait(result.uuid);
+                const setup = await ensureCanvasAndCamera();
+                autoCreated = setup.created;
+                for (const [uuid, type] of [[setup.cameraUuid, 'cc.Camera'], [setup.canvasUuid, 'cc.Canvas']]) {
+                    const node = await Editor.Message.request('scene', 'query-node', uuid);
+                    if (!node?.__comps__?.some((c: any) => (c.__type__ || c.cid || c.type) === type)) {
+                        throw new Error('Missing required component: ' + type);
+                    }
+                }
+                const saved = await this.saveScene();
+                if (!saved.success) throw new Error(saved.error);
+            } catch (err: any) {
+                return { success: false, error: 'Scene asset created but setup was not confirmed: ' + err.message,
+                    data: { uuid: result.uuid, url: result.url || fullPath } };
+            }
+            return {
+                success: true,
+                data: {
+                    uuid: result.uuid,
+                    url: result.url,
+                    name: sceneName,
+                    message: `Scene '${sceneName}' created and opened successfully.` +
+                        (autoCreated.length > 0 ? ` Auto-created: ${autoCreated.join(', ')}.` : '') +
+                        ` Scene is now active and saved.`,
+                    sceneOpened: true,
+                    autoCreated
+                }
+            };
         } catch (err: any) {
             return { success: false, error: err.message };
         }
     }
 
     private async getSceneHierarchy(includeComponents: boolean = false): Promise<ToolResponse> {
-        try {
+        return new Promise((resolve) => {
             // 优先尝试使用 Editor API 查询场景节点树
-            const tree: any = await Editor.Message.request('scene', 'query-node-tree');
-            if (tree) {
-                const hierarchy = this.buildHierarchy(tree, includeComponents);
-                return {
-                    success: true,
-                    data: hierarchy
-                };
-            } else {
-                return { success: false, error: 'No scene hierarchy available' };
-            }
-        } catch (err: any) {
-            // 备用方案：使用场景脚本
-            try {
+            Editor.Message.request('scene', 'query-node-tree').then((tree: any) => {
+                if (tree) {
+                    const hierarchy = this.buildHierarchy(tree, includeComponents);
+                    resolve({
+                        success: true,
+                        data: hierarchy
+                    });
+                } else {
+                    resolve({ success: false, error: 'No scene hierarchy available' });
+                }
+            }).catch((err: Error) => {
+                // 备用方案：使用场景脚本
                 const options = {
                     name: 'cocos-mcp-server',
                     method: 'getSceneHierarchy',
                     args: [includeComponents]
                 };
-                const result: any = await Editor.Message.request('scene', 'execute-scene-script', options);
-                return result;
-            } catch (err2: any) {
-                return { success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` };
-            }
-        }
+
+                Editor.Message.request('scene', 'execute-scene-script', options).then((result: any) => {
+                    resolve(result);
+                }).catch((err2: Error) => {
+                    resolve({ success: false, error: `Direct API failed: ${err.message}, Scene script failed: ${err2.message}` });
+                });
+            });
+        });
     }
 
     private buildHierarchy(node: any, includeComponents: boolean): any {
@@ -490,7 +467,7 @@ export class SceneTools implements ToolExecutor {
         }
 
         if (node.children) {
-            nodeInfo.children = node.children.map((child: any) => 
+            nodeInfo.children = node.children.map((child: any) =>
                 this.buildHierarchy(child, includeComponents)
             );
         }
@@ -499,177 +476,223 @@ export class SceneTools implements ToolExecutor {
     }
 
     private async saveSceneAs(path: string): Promise<ToolResponse> {
-        try {
+        return new Promise((resolve) => {
             // save-as-scene API 不接受路径参数，会弹出对话框让用户选择
-            await (Editor.Message.request as any)('scene', 'save-as-scene');
-            return {
-                success: true,
-                data: {
-                    path: path,
-                    message: `Scene save-as dialog opened`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+            (Editor.Message.request as any)('scene', 'save-as-scene').then(() => {
+                resolve({
+                    success: true,
+                    data: {
+                        path: path,
+                        message: `Scene save-as dialog opened`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async closeScene(): Promise<ToolResponse> {
         try {
-            await Editor.Message.request('scene', 'close-scene');
-            return {
-                success: true,
-                message: 'Scene closed successfully'
-            };
+            await this.saveBeforeSwitch();
+            const closed = await Editor.Message.request('scene', 'close-scene');
+            if (closed === false) return { success: false, error: 'Creator declined to close the scene.' };
+            return { success: true, message: 'Scene closed successfully' };
         } catch (err: any) {
             return { success: false, error: err.message };
         }
     }
 
     private async executeComponentMethod(uuid: string, name: string, args: any[]): Promise<ToolResponse> {
-        try {
-            const result: any = await Editor.Message.request('scene', 'execute-component-method', {
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'execute-component-method', {
                 uuid: uuid,
                 name: name,
                 args: args
+            }).then((result: any) => {
+                resolve({
+                    success: true,
+                    data: result,
+                    message: `Component method ${name} executed successfully`
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
             });
-            return {
-                success: true,
-                data: result,
-                message: `Component method ${name} executed successfully`
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        });
     }
 
     private async executeSceneScript(name: string, method: string, args: any[]): Promise<ToolResponse> {
-        try {
-            const result: any = await Editor.Message.request('scene', 'execute-scene-script', {
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'execute-scene-script', {
                 name: name,
                 method: method,
                 args: args
+            }).then((result: any) => {
+                resolve({
+                    success: true,
+                    data: result,
+                    message: `Scene script ${name}.${method} executed successfully`
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
             });
-            return {
-                success: true,
-                data: result,
-                message: `Scene script ${name}.${method} executed successfully`
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        });
     }
 
     private async restorePrefab(nodeUuid: string, assetUuid: string): Promise<ToolResponse> {
-        try {
-            const result: any = await (Editor.Message.request as any)('scene', 'restore-prefab', nodeUuid, assetUuid);
-            return { success: true, data: result };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            (Editor.Message.request as any)('scene', 'restore-prefab', nodeUuid, assetUuid).then((result: any) => {
+                resolve({ success: true, data: result });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async sceneSnapshot(): Promise<ToolResponse> {
-        try {
-            const result: any = await Editor.Message.request('scene', 'snapshot');
-            return {
-                success: true,
-                data: result,
-                message: 'Scene snapshot created successfully'
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'snapshot').then((result: any) => {
+                resolve({
+                    success: true,
+                    data: result,
+                    message: 'Scene snapshot created successfully'
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async sceneSnapshotAbort(): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'snapshot-abort');
-            return { success: true, message: 'Scene snapshot aborted' };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'snapshot-abort').then(() => {
+                resolve({ success: true, message: 'Scene snapshot aborted' });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async beginUndoRecording(nodeUuid: string): Promise<ToolResponse> {
-        try {
-            const undoId: string = await Editor.Message.request('scene', 'begin-recording', nodeUuid);
-            return {
-                success: true,
-                data: { undoId, nodeUuid },
-                message: `Undo recording started for node ${nodeUuid}`
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'begin-recording', nodeUuid).then((undoId: string) => {
+                resolve({
+                    success: true,
+                    data: { undoId, nodeUuid },
+                    message: `Undo recording started for node ${nodeUuid}`
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async endUndoRecording(undoId: string): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'end-recording', undoId);
-            return {
-                success: true,
-                data: { undoId },
-                message: 'Undo recording ended successfully'
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'end-recording', undoId).then(() => {
+                resolve({
+                    success: true,
+                    data: { undoId },
+                    message: 'Undo recording ended successfully'
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async cancelUndoRecording(undoId: string): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'cancel-recording', undoId);
-            return {
-                success: true,
-                data: { undoId },
-                message: 'Undo recording cancelled successfully'
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'cancel-recording', undoId).then(() => {
+                resolve({
+                    success: true,
+                    data: { undoId },
+                    message: 'Undo recording cancelled successfully'
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async softReloadScene(): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('scene', 'soft-reload');
-            return { success: true, message: 'Scene soft reloaded successfully' };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'soft-reload').then(() => {
+                resolve({ success: true, message: 'Scene soft reloaded successfully' });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async querySceneReady(): Promise<ToolResponse> {
-        try {
-            const result: any = await Editor.Message.request('scene', 'query-is-ready');
-            return { success: true, data: { isReady: result }, message: `Scene ready status: ${result}` };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-is-ready').then((result: any) => {
+                resolve({ success: true, data: { isReady: result }, message: `Scene ready status: ${result}` });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async querySceneDirty(): Promise<ToolResponse> {
-        try {
-            const result: any = await Editor.Message.request('scene', 'query-dirty');
-            return { success: true, data: { isDirty: result }, message: `Scene dirty status: ${result}` };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-dirty').then((result: any) => {
+                resolve({ success: true, data: { isDirty: result }, message: `Scene dirty status: ${result}` });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async querySceneClasses(extendsClass: string | undefined): Promise<ToolResponse> {
         try {
-            const result: any = await Editor.Message.request('scene', 'query-classes', {});
-            // Filter by extends class if provided
-            let classes = result;
-            if (extendsClass) {
-                classes = result.filter((cls: any) => cls.extends === extendsClass);
+            const result = await queryComponentsList();
+            if (!Array.isArray(result)) {
+                return { success: true, data: { classes: [], total: 0 }, message: 'No classes found' };
             }
+
+            let classes = result;
+
+            // Engine built-in prefixes
+            const ENGINE_PREFIXES = ['cc.', 'sp.', 'dragonBones.'];
+            const isEngine = (cid: string) => ENGINE_PREFIXES.some(p => cid.startsWith(p));
+
+                if (extendsClass === 'cc.Component' || extendsClass === 'user' || extendsClass === 'custom') {
+                    // Return only user/custom scripts (non-engine, non-hidden)
+                    classes = result.filter((cls: any) => {
+                        const cid = cls.cid || cls.name || '';
+                        const path = cls.path || '';
+                        return !isEngine(cid) && !path.startsWith('hidden:');
+                    });
+                } else if (extendsClass) {
+                    // Filter by specific base class or name pattern
+                    classes = result.filter((cls: any) => {
+                        const cid = cls.cid || '';
+                        const name = cls.name || '';
+                        const path = cls.path || '';
+                        return cid.includes(extendsClass) || name.includes(extendsClass) || path.includes(extendsClass);
+                    });
+                }
+
+                // Enrich with classification
+                const enriched = classes.map((cls: any) => ({
+                    name: cls.name || cls.cid || '',
+                    cid: cls.cid || '',
+                    path: cls.path || '',
+                    isEngine: isEngine(cls.cid || ''),
+                }));
+
             return {
-                success: true,
-                data: { classes, total: classes.length },
-                message: `Found ${classes.length} classes${extendsClass ? ` extending ${extendsClass}` : ''}`
-            };
+                    success: true,
+                    data: {
+                        classes: enriched,
+                        total: enriched.length,
+                        engineClasses: result.filter((c: any) => isEngine(c.cid || '')).length,
+                        userScripts: result.filter((c: any) => !isEngine(c.cid || '') && !(c.path || '').startsWith('hidden:')).length,
+                    },
+                    message: `Found ${enriched.length} classes${extendsClass ? ` (filter: ${extendsClass})` : ''} — ${result.length} total registered`
+                };
         } catch (err: any) {
             return { success: false, error: err.message };
         }
@@ -677,11 +700,11 @@ export class SceneTools implements ToolExecutor {
 
     private async querySceneComponents(): Promise<ToolResponse> {
         try {
-            const result: any = await Editor.Message.request('scene', 'query-components');
+            const result = await queryComponentsList();
             return {
                 success: true,
-                data: { components: result, total: result.length },
-                message: `Found ${result.length} components in scene`
+                data: { components: result, total: Array.isArray(result) ? result.length : 0 },
+                message: `Found ${Array.isArray(result) ? result.length : 0} components in scene`
             };
         } catch (err: any) {
             return { success: false, error: err.message };
@@ -689,35 +712,37 @@ export class SceneTools implements ToolExecutor {
     }
 
     private async queryComponentHasScript(className: string): Promise<ToolResponse> {
-        try {
-            const result: any = await Editor.Message.request('scene', 'query-component-has-script', className);
-            return {
-                success: true,
-                data: { hasScript: result, className },
-                message: `Script ${className} ${result ? 'exists' : 'does not exist'} in component list`
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-component-has-script', className).then((result: any) => {
+                resolve({
+                    success: true,
+                    data: { hasScript: result, className },
+                    message: `Script ${className} ${result ? 'exists' : 'does not exist'} in component list`
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryNodesByAssetUuid(assetUuid: string): Promise<ToolResponse> {
-        try {
-            const result: any = await Editor.Message.request('scene', 'query-nodes-by-asset-uuid', assetUuid);
-            return {
-                success: true,
-                data: { nodeUuids: result, assetUuid, count: result.length },
-                message: `Found ${result.length} nodes using asset ${assetUuid}`
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('scene', 'query-nodes-by-asset-uuid', assetUuid).then((result: any) => {
+                resolve({
+                    success: true,
+                    data: { nodeUuids: result, assetUuid, count: result.length },
+                    message: `Found ${result.length} nodes using asset ${assetUuid}`
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     // New handler methods
     private async handleSceneManagement(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'get_current':
                 return await this.getCurrentScene();
@@ -740,7 +765,7 @@ export class SceneTools implements ToolExecutor {
 
     private async handleExecutionControl(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'execute_component_method':
                 return await this.executeComponentMethod(args.uuid, args.name, args.args);
@@ -755,7 +780,7 @@ export class SceneTools implements ToolExecutor {
 
     private async handleStateManagement(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'create_snapshot':
                 return await this.sceneSnapshot();
@@ -776,7 +801,7 @@ export class SceneTools implements ToolExecutor {
 
     private async handleQuerySystem(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'check_ready':
                 return await this.querySceneReady();
@@ -794,5 +819,4 @@ export class SceneTools implements ToolExecutor {
                 return { success: false, error: `Unknown query system action: ${action}` };
         }
     }
-
 }

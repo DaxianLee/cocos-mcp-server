@@ -1,0 +1,79 @@
+{
+  "description": "VideoPlayer component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "resourceType": {
+      "type": "Float",
+      "description": "The resource type of video player, REMOTE for remote url and LOCAL for local file path.",
+      "default": 1
+    },
+    "remoteURL": {
+      "type": "String",
+      "description": "The remote URL of video.",
+      "default": ""
+    },
+    "clip": {
+      "type": "cc.VideoClip",
+      "description": "The local video clip.",
+      "default": null
+    },
+    "playOnAwake": {
+      "type": "Boolean",
+      "description": "Whether the video start playing automatically after loaded.",
+      "default": true
+    },
+    "playbackRate": {
+      "type": "Float",
+      "description": "The Video playback rate. The value range is from [0.0 ~ 10.0].",
+      "default": 1
+    },
+    "volume": {
+      "type": "Float",
+      "description": "The volume of the video. The value range is from [0.0 ~ 1.0].",
+      "default": 1
+    },
+    "mute": {
+      "type": "Boolean",
+      "description": "Mutes the VideoPlayer. When the volume is set to 0, the volume is muted, and unmuted is to restore the original volume.",
+      "default": false
+    },
+    "loop": {
+      "type": "Boolean",
+      "description": "Whether the video should play again when it ends.",
+      "default": false
+    },
+    "keepAspectRatio": {
+      "type": "Boolean",
+      "description": "Whether to keep the original aspect ratio of the video.",
+      "default": true
+    },
+    "fullScreenOnAwake": {
+      "type": "Boolean",
+      "description": "Whether to play the video in full screen.",
+      "default": false
+    },
+    "stayOnBottom": {
+      "type": "Boolean",
+      "description": "Always at the bottom of the game view. This property relies on the translucency feature of Canvas, please enable ENABLE_TRANSPARENT_CANVAS in project preferences. Note: It's only available on the Web ...",
+      "default": false
+    },
+    "videoPlayerEvent": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "The video player's callback, it will be triggered in certain situations, such as playing, paused, stopped and completed.",
+      "default": []
+    },
+    "currentTime": {
+      "type": "Float",
+      "description": "Gets the time progress of the current video playback."
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "play",
+    "resume",
+    "pause",
+    "stop"
+  ]
+}

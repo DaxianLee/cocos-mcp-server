@@ -1,0 +1,74 @@
+{
+  "description": "ReflectionProbe component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "size": {
+      "type": "cc.Vec3",
+      "description": "Gets or sets the size of the box",
+      "default": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    "probeType": {
+      "type": "Enum",
+      "description": "Environment reflection or plane reflection.",
+      "default": 0
+    },
+    "resolution": {
+      "type": "Float",
+      "description": "set render texture size",
+      "default": 256
+    },
+    "clearFlag": {
+      "type": "Float",
+      "description": "Clearing flags of the camera, specifies which part of the framebuffer will be actually cleared every frame.",
+      "default": 14
+    },
+    "backgroundColor": {
+      "type": "cc.Color",
+      "description": "Clearing color of the camera.",
+      "default": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      }
+    },
+    "visibility": {
+      "type": "Float",
+      "description": "Visibility mask, declaring a set of node layers that will be visible to this camera.",
+      "default": -325058561
+    },
+    "sourceCamera": {
+      "type": "Enum",
+      "description": "The camera to render planar reflections, specified by the user",
+      "default": null
+    },
+    "fastBake": {
+      "type": "Boolean",
+      "description": "fast bake no convolution.",
+      "default": false
+    },
+    "cubemap": {
+      "type": "cc.TextureCube",
+      "description": "cubemap",
+      "default": null
+    },
+    "previewSphere": {
+      "type": "cc.Node",
+      "description": "Reflection probe cube mode preview sphere"
+    },
+    "previewPlane": {
+      "type": "cc.Node",
+      "description": "Reflection probe planar mode preview plane"
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "clearBakedCubemap"
+  ]
+}

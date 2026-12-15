@@ -1,0 +1,104 @@
+{
+  "description": "Layout component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "alignHorizontal": {
+      "type": "Boolean",
+      "description": "Alignment horizontal. Fixed starting position in the same direction when Type is Horizontal.",
+      "default": false
+    },
+    "alignVertical": {
+      "type": "Boolean",
+      "description": "Alignment vertical. Fixed starting position in the same direction when Type is Vertical.",
+      "default": false
+    },
+    "type": {
+      "type": "Enum",
+      "description": "The layout type.",
+      "default": 0
+    },
+    "resizeMode": {
+      "type": "Enum",
+      "description": "The are three resize modes for Layout. None, resize Container and resize children.",
+      "default": 0
+    },
+    "cellSize": {
+      "type": "cc.Size",
+      "description": "The cell size for grid layout.",
+      "default": {
+        "width": 40,
+        "height": 40
+      }
+    },
+    "startAxis": {
+      "type": "Enum",
+      "description": "The start axis for grid layout. If you choose horizontal, then children will layout horizontally at first, and then break line on demand. Choose vertical if you want to layout vertically at first.",
+      "default": 0
+    },
+    "paddingLeft": {
+      "type": "Float",
+      "description": "The left padding of layout, it only effect the layout in one direction.",
+      "default": 0
+    },
+    "paddingRight": {
+      "type": "Float",
+      "description": "The right padding of layout, it only effect the layout in one direction.",
+      "default": 0
+    },
+    "paddingTop": {
+      "type": "Float",
+      "description": "The top padding of layout, it only effect the layout in one direction.",
+      "default": 0
+    },
+    "paddingBottom": {
+      "type": "Float",
+      "description": "The bottom padding of layout, it only effect the layout in one direction.",
+      "default": 0
+    },
+    "spacingX": {
+      "type": "Float",
+      "description": "The distance in x-axis between each element in layout.",
+      "default": 0
+    },
+    "spacingY": {
+      "type": "Float",
+      "description": "The distance in y-axis between each element in layout.",
+      "default": 0
+    },
+    "verticalDirection": {
+      "type": "Enum",
+      "description": "Only take effect in Vertical layout mode. This option changes the start element's positioning.",
+      "default": 1
+    },
+    "horizontalDirection": {
+      "type": "Enum",
+      "description": "Only take effect in horizontal layout mode. This option changes the start element's positioning.",
+      "default": 0
+    },
+    "padding": {
+      "type": "Float",
+      "description": "The padding of layout, it will effect the layout in horizontal and vertical direction."
+    },
+    "constraint": {
+      "type": "Enum",
+      "description": "The layout constraint inside the container.",
+      "default": 0
+    },
+    "constraintNum": {
+      "type": "Float",
+      "description": "The limit value used by the layout constraint inside the container.",
+      "default": 2
+    },
+    "affectedByScale": {
+      "type": "Boolean",
+      "description": "Adjust the layout if the children scaled.",
+      "default": false
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "updateLayout"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "description": "UITransform component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "contentSize": {
+      "type": "cc.Size",
+      "description": "Size of the UI node.",
+      "default": {
+        "width": 100,
+        "height": 100
+      }
+    },
+    "width": {
+      "type": "Float",
+      "description": "component width."
+    },
+    "height": {
+      "type": "Float",
+      "description": "component height."
+    },
+    "anchorPoint": {
+      "type": "cc.Vec2",
+      "description": "Anchor point of the UI node.",
+      "default": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "anchorX": {
+      "type": "Float",
+      "description": "The x-axis anchor of the node."
+    },
+    "anchorY": {
+      "type": "Float",
+      "description": "The y-axis anchor of the node."
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "setContentSize",
+    "setContentSize",
+    "setAnchorPoint",
+    "hitTest",
+    "convertToNodeSpaceAR",
+    "convertToWorldSpaceAR",
+    "getBoundingBox",
+    "getBoundingBoxToWorld",
+    "getBoundingBoxTo",
+    "getComputeAABB"
+  ]
+}

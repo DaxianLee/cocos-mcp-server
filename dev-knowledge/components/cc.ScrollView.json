@@ -1,0 +1,84 @@
+{
+  "description": "ScrollView component (extends ViewGroup)",
+  "inherits": "ViewGroup",
+  "properties": {
+    "bounceDuration": {
+      "type": "Float",
+      "description": "The elapse time of bouncing back. A value of 0 will bounce back immediately.",
+      "default": 1
+    },
+    "brake": {
+      "type": "Float",
+      "description": "It determines how quickly the content stop moving. A value of 1 will stop the movement immediately. A value of 0 will never stop the movement until it reaches to the boundary of scrollview.",
+      "default": 0.5
+    },
+    "elastic": {
+      "type": "Boolean",
+      "description": "When elastic is set, the content will be bounce back when move out of boundary.",
+      "default": true
+    },
+    "inertia": {
+      "type": "Boolean",
+      "description": "When inertia is set, the content will continue to move when touch ended.",
+      "default": true
+    },
+    "content": {
+      "type": "cc.Node",
+      "description": "This is a reference to the UI element to be scrolled.",
+      "default": null
+    },
+    "horizontal": {
+      "type": "Boolean",
+      "description": "Enable horizontal scroll.",
+      "default": true
+    },
+    "horizontalScrollBar": {
+      "type": "cc.ScrollBar",
+      "description": "The horizontal scrollbar reference.",
+      "default": null
+    },
+    "vertical": {
+      "type": "Boolean",
+      "description": "Enable vertical scroll.",
+      "default": true
+    },
+    "verticalScrollBar": {
+      "type": "cc.ScrollBar",
+      "description": "The vertical scrollbar reference.",
+      "default": null
+    },
+    "cancelInnerEvents": {
+      "type": "Boolean",
+      "description": "If cancelInnerEvents is set to true, the scroll behavior will cancel touch events on inner content nodes It's set to true by default.",
+      "default": true
+    },
+    "scrollEvents": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "ScrollView events callback.",
+      "default": []
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "scrollToBottom",
+    "scrollToTop",
+    "scrollToLeft",
+    "scrollToRight",
+    "scrollToTopLeft",
+    "scrollToTopRight",
+    "scrollToBottomLeft",
+    "scrollToBottomRight",
+    "scrollToOffset",
+    "getScrollOffset",
+    "getMaxScrollOffset",
+    "scrollToPercentHorizontal",
+    "scrollTo",
+    "scrollToPercentVertical",
+    "stopAutoScroll",
+    "isScrolling",
+    "isAutoScrolling",
+    "getScrollEndedEventTiming"
+  ]
+}

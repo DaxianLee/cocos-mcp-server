@@ -1,0 +1,78 @@
+{
+  "description": "SliderJoint2D component (extends Joint2D)",
+  "inherits": "Joint2D",
+  "properties": {
+    "angle": {
+      "type": "Float",
+      "description": "Slide direction.",
+      "default": -150.64224645720873
+    },
+    "autoCalcAngle": {
+      "type": "Boolean",
+      "description": "Auto calculate slide direction according to the slide direction.",
+      "default": true
+    },
+    "enableMotor": {
+      "type": "Boolean",
+      "description": "Enable joint motor?",
+      "default": false
+    },
+    "maxMotorForce": {
+      "type": "Float",
+      "description": "The maxium force can be applied to rigidbody to rearch the target motor speed.",
+      "default": 1000
+    },
+    "motorSpeed": {
+      "type": "Float",
+      "description": "The expected motor speed.",
+      "default": 1000
+    },
+    "enableLimit": {
+      "type": "Boolean",
+      "description": "Enable joint distance limit?",
+      "default": false
+    },
+    "lowerLimit": {
+      "type": "Float",
+      "description": "The lower joint limit.",
+      "default": 0
+    },
+    "upperLimit": {
+      "type": "Float",
+      "description": "The lower joint limit.",
+      "default": 0
+    },
+    "anchor": {
+      "type": "cc.Vec2",
+      "description": "The position of Joint2D in the attached rigid body's local space.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "connectedAnchor": {
+      "type": "cc.Vec2",
+      "description": "The position of Joint2D in the connected rigid body's local space.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "collideConnected": {
+      "type": "Boolean",
+      "description": "whether collision is turned on between two rigid bodies connected by a joint.",
+      "default": false
+    },
+    "connectedBody": {
+      "type": "cc.RigidBody2D",
+      "description": "The jointed rigid body, null means link to a static rigid body at the world origin.",
+      "default": null
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "apply"
+  ]
+}

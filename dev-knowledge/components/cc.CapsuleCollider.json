@@ -1,0 +1,65 @@
+{
+  "description": "CapsuleCollider component (extends Collider)",
+  "inherits": "Collider",
+  "properties": {
+    "radius": {
+      "type": "Float",
+      "description": "Gets or sets the radius of the sphere on the capsule body, in local space.",
+      "default": 0.5
+    },
+    "cylinderHeight": {
+      "type": "Float",
+      "description": "Gets or sets the cylinder on the capsule body is at the corresponding axial height, in local space.",
+      "default": 1
+    },
+    "direction": {
+      "type": "Enum",
+      "description": "Gets or sets the capsule direction, in local space.",
+      "default": 1
+    },
+    "height": {
+      "type": "Float",
+      "description": "Gets or sets the capsule height, in local space, with the minimum value being the diameter of the sphere."
+    },
+    "sharedMaterial": {
+      "type": "cc.PhysicsMaterial",
+      "description": "Gets or sets the physical material for this collider.",
+      "default": null
+    },
+    "material": {
+      "type": "cc.PhysicsMaterial",
+      "description": "Gets or sets the physics material for this collider, which in Shared state will generate a new instance."
+    },
+    "isTrigger": {
+      "type": "Boolean",
+      "description": "Gets or sets the collider is trigger, this will be always trigger if using builtin.",
+      "default": false
+    },
+    "center": {
+      "type": "cc.Vec3",
+      "description": "Gets or sets the center of the collider, in local space.",
+      "default": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "on",
+    "off",
+    "once",
+    "removeAll",
+    "getGroup",
+    "setGroup",
+    "addGroup",
+    "removeGroup",
+    "getMask",
+    "setMask",
+    "addMask",
+    "removeMask"
+  ]
+}

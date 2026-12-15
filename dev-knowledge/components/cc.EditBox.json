@@ -1,0 +1,85 @@
+{
+  "description": "EditBox component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "string": {
+      "type": "String",
+      "description": "Input string of EditBox.",
+      "default": ""
+    },
+    "placeholder": {
+      "type": "String",
+      "description": "The display text of placeholder.",
+      "default": "label"
+    },
+    "textLabel": {
+      "type": "cc.Label",
+      "description": "The Label component attached to the node for EditBox's input text label.",
+      "default": null
+    },
+    "placeholderLabel": {
+      "type": "cc.Label",
+      "description": "The Label component attached to the node for EditBox's placeholder text label.",
+      "default": null
+    },
+    "backgroundImage": {
+      "type": "cc.SpriteFrame",
+      "description": "The background image of EditBox.",
+      "default": null
+    },
+    "inputFlag": {
+      "type": "Enum",
+      "description": "Set the input flags that are to be applied to the EditBox.",
+      "default": 5
+    },
+    "inputMode": {
+      "type": "Enum",
+      "description": "Set the input mode of the edit box. If you pass ANY, it will create a multiline EditBox.",
+      "default": 0
+    },
+    "returnType": {
+      "type": "Enum",
+      "description": "The return key type of EditBox. Note: it is meaningless for web platforms and desktop platforms.",
+      "default": 0
+    },
+    "maxLength": {
+      "type": "Float",
+      "description": "The maximize input length of EditBox. - If pass a value less than 0, it won't limit the input number of characters. - If pass 0, it doesn't allow input any characters.",
+      "default": 20
+    },
+    "tabIndex": {
+      "type": "Float",
+      "description": "Set the tabIndex of the DOM input element (only useful on Web).",
+      "default": 0
+    },
+    "editingDidBegan": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "The event handler to be called when EditBox began to edit text.",
+      "default": []
+    },
+    "textChanged": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "The event handler to be called when EditBox text changes.",
+      "default": []
+    },
+    "editingDidEnded": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "The event handler to be called when EditBox edit ends.",
+      "default": []
+    },
+    "editingReturn": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "The event handler to be called when return key is pressed. Windows is not supported.",
+      "default": []
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "setFocus",
+    "focus",
+    "blur",
+    "isFocused"
+  ]
+}

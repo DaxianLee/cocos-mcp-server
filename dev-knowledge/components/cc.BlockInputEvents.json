@@ -1,0 +1,8 @@
+{
+  "description": "BlockInputEvents component (extends Component)",
+  "inherits": "Component",
+  "properties": {},
+  "usage": {
+    "notes": []
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "description": "PageViewIndicator component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "spriteFrame": {
+      "type": "cc.SpriteFrame",
+      "description": "The spriteFrame for each element.",
+      "default": null
+    },
+    "direction": {
+      "type": "Enum",
+      "description": "The location direction of PageViewIndicator.",
+      "default": 0
+    },
+    "cellSize": {
+      "type": "cc.Size",
+      "description": "The cellSize for each element.",
+      "default": {
+        "width": 20,
+        "height": 20
+      }
+    },
+    "spacing": {
+      "type": "Float",
+      "description": "The distance between each element.",
+      "default": 0
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "setPageView"
+  ]
+}

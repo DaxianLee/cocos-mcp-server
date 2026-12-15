@@ -1,0 +1,133 @@
+{
+  "description": "PageView component (extends ScrollView)",
+  "inherits": "ScrollView",
+  "properties": {
+    "sizeMode": {
+      "type": "Enum",
+      "description": "Specify the size type of each page in PageView.",
+      "default": 0
+    },
+    "direction": {
+      "type": "Enum",
+      "description": "The page view direction.",
+      "default": 0
+    },
+    "scrollThreshold": {
+      "type": "Float",
+      "description": "The scroll threshold value, when drag exceeds this value, release the next page will automatically scroll, less than the restore.",
+      "default": 0.5
+    },
+    "pageTurningEventTiming": {
+      "type": "Float",
+      "description": "Change the PageTurning event timing of PageView.",
+      "default": 0.1
+    },
+    "indicator": {
+      "type": "cc.PageViewIndicator",
+      "description": "The Page View Indicator.",
+      "default": null
+    },
+    "autoPageTurningThreshold": {
+      "type": "Float",
+      "description": "Auto page turning velocity threshold. When users swipe the PageView quickly, it will calculate a velocity based on the scroll distance and time, if the calculated velocity is larger than the threshold...",
+      "default": 100
+    },
+    "verticalScrollBar": {
+      "type": "cc.ScrollBar",
+      "description": "The vertical scrollbar reference.",
+      "default": null
+    },
+    "horizontalScrollBar": {
+      "type": "cc.ScrollBar",
+      "description": "The horizontal scrollbar reference.",
+      "default": null
+    },
+    "horizontal": {
+      "type": "Boolean",
+      "description": "Enable horizontal scroll.",
+      "default": true
+    },
+    "vertical": {
+      "type": "Boolean",
+      "description": "Enable vertical scroll.",
+      "default": true
+    },
+    "cancelInnerEvents": {
+      "type": "Boolean",
+      "description": "If cancelInnerEvents is set to true, the scroll behavior will cancel touch events on inner content nodes It's set to true by default.",
+      "default": true
+    },
+    "scrollEvents": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "ScrollView events callback.",
+      "default": []
+    },
+    "pageTurningSpeed": {
+      "type": "Float",
+      "description": "The time required to turn over a page, unit: second.",
+      "default": 0.3
+    },
+    "pageEvents": {
+      "type": "cc.Component.EventHandler[]",
+      "description": "PageView events callback.",
+      "default": []
+    },
+    "bounceDuration": {
+      "type": "Float",
+      "description": "The elapse time of bouncing back. A value of 0 will bounce back immediately.",
+      "default": 1
+    },
+    "brake": {
+      "type": "Float",
+      "description": "It determines how quickly the content stop moving. A value of 1 will stop the movement immediately. A value of 0 will never stop the movement until it reaches to the boundary of scrollview.",
+      "default": 0.5
+    },
+    "elastic": {
+      "type": "Boolean",
+      "description": "When elastic is set, the content will be bounce back when move out of boundary.",
+      "default": true
+    },
+    "inertia": {
+      "type": "Boolean",
+      "description": "When inertia is set, the content will continue to move when touch ended.",
+      "default": true
+    },
+    "content": {
+      "type": "cc.Node",
+      "description": "This is a reference to the UI element to be scrolled.",
+      "default": null
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "getCurrentPageIndex",
+    "setCurrentPageIndex",
+    "getPages",
+    "addPage",
+    "insertPage",
+    "removePage",
+    "removePageAtIndex",
+    "removeAllPages",
+    "scrollToPage",
+    "getScrollEndedEventTiming",
+    "scrollToBottom",
+    "scrollToTop",
+    "scrollToLeft",
+    "scrollToRight",
+    "scrollToTopLeft",
+    "scrollToTopRight",
+    "scrollToBottomLeft",
+    "scrollToBottomRight",
+    "scrollToOffset",
+    "getScrollOffset",
+    "getMaxScrollOffset",
+    "scrollToPercentHorizontal",
+    "scrollTo",
+    "scrollToPercentVertical",
+    "stopAutoScroll",
+    "isScrolling",
+    "isAutoScrolling"
+  ]
+}

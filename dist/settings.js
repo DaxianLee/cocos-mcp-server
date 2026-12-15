@@ -33,21 +33,34 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DEFAULT_SETTINGS = void 0;
+exports.DEFAULT_TOOL_MANAGER_SETTINGS = exports.DEFAULT_SETTINGS = void 0;
+exports.normalizeSettings = normalizeSettings;
 exports.readSettings = readSettings;
 exports.saveSettings = saveSettings;
+exports.readToolManagerSettings = readToolManagerSettings;
+exports.saveToolManagerSettings = saveToolManagerSettings;
+exports.exportToolConfiguration = exportToolConfiguration;
+exports.importToolConfiguration = importToolConfiguration;
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const DEFAULT_SETTINGS = {
     port: 3000,
     autoStart: false,
-    enableDebugLog: false,
-    allowedOrigins: ['*'],
-    maxConnections: 10
+    maxConnections: 10,
+    allowLanAccess: false
 };
 exports.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
+const DEFAULT_TOOL_MANAGER_SETTINGS = {
+    configurations: [],
+    currentConfigId: '',
+    maxConfigSlots: 5
+};
+exports.DEFAULT_TOOL_MANAGER_SETTINGS = DEFAULT_TOOL_MANAGER_SETTINGS;
 function getSettingsPath() {
     return path.join(Editor.Project.path, 'settings', 'mcp-server.json');
+}
+function getToolManagerSettingsPath() {
+    return path.join(Editor.Project.path, 'settings', 'tool-manager.json');
 }
 function ensureSettingsDir() {
     const settingsDir = path.dirname(getSettingsPath());
@@ -55,29 +68,78 @@ function ensureSettingsDir() {
         fs.mkdirSync(settingsDir, { recursive: true });
     }
 }
+// Only pass known local server preferences to the panel or back to disk on upgrade.
+function normalizeSettings(value) {
+    const port = (n) => typeof n === 'number' && Number.isInteger(n) && n >= 1024 && n <= 65535;
+    const limit = value === null || value === void 0 ? void 0 : value.maxConnections;
+    return Object.assign(Object.assign({ port: port(value === null || value === void 0 ? void 0 : value.port) ? value.port : DEFAULT_SETTINGS.port }, (port(value === null || value === void 0 ? void 0 : value.activePort) ? { activePort: value.activePort } : {})), { autoStart: (value === null || value === void 0 ? void 0 : value.autoStart) === true, allowLanAccess: (value === null || value === void 0 ? void 0 : value.allowLanAccess) === true, maxConnections: typeof limit === 'number' && Number.isInteger(limit) && limit >= 1 && limit <= 100
+            ? limit : DEFAULT_SETTINGS.maxConnections });
+}
 function readSettings() {
     try {
         ensureSettingsDir();
         const settingsFile = getSettingsPath();
         if (fs.existsSync(settingsFile)) {
             const content = fs.readFileSync(settingsFile, 'utf8');
-            return Object.assign(Object.assign({}, DEFAULT_SETTINGS), JSON.parse(content));
+            return normalizeSettings(JSON.parse(content));
         }
     }
-    catch (e) {
-        console.error('Failed to read settings:', e);
+    catch (_a) {
+        console.warn('[Settings] Could not read local preferences. Using defaults.');
     }
-    return DEFAULT_SETTINGS;
+    return Object.assign({}, DEFAULT_SETTINGS);
 }
 function saveSettings(settings) {
     try {
         ensureSettingsDir();
         const settingsFile = getSettingsPath();
-        fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+        fs.writeFileSync(settingsFile, JSON.stringify(normalizeSettings(settings), null, 2));
     }
     catch (e) {
         console.error('Failed to save settings:', e);
         throw e;
     }
 }
-//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoic2V0dGluZ3MuanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyIuLi9zb3VyY2Uvc2V0dGluZ3MudHMiXSwibmFtZXMiOltdLCJtYXBwaW5ncyI6Ijs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7O0FBdUJBLG9DQVlDO0FBRUQsb0NBU0M7QUE5Q0QsdUNBQXlCO0FBQ3pCLDJDQUE2QjtBQUc3QixNQUFNLGdCQUFnQixHQUFzQjtJQUN4QyxJQUFJLEVBQUUsSUFBSTtJQUNWLFNBQVMsRUFBRSxLQUFLO0lBQ2hCLGNBQWMsRUFBRSxLQUFLO0lBQ3JCLGNBQWMsRUFBRSxDQUFDLEdBQUcsQ0FBQztJQUNyQixjQUFjLEVBQUUsRUFBRTtDQUNyQixDQUFDO0FBc0NPLDRDQUFnQjtBQXBDekIsU0FBUyxlQUFlO0lBQ3BCLE9BQU8sSUFBSSxDQUFDLElBQUksQ0FBQyxNQUFNLENBQUMsT0FBTyxDQUFDLElBQUksRUFBRSxVQUFVLEVBQUUsaUJBQWlCLENBQUMsQ0FBQztBQUN6RSxDQUFDO0FBRUQsU0FBUyxpQkFBaUI7SUFDdEIsTUFBTSxXQUFXLEdBQUcsSUFBSSxDQUFDLE9BQU8sQ0FBQyxlQUFlLEVBQUUsQ0FBQyxDQUFDO0lBQ3BELElBQUksQ0FBQyxFQUFFLENBQUMsVUFBVSxDQUFDLFdBQVcsQ0FBQyxFQUFFLENBQUM7UUFDOUIsRUFBRSxDQUFDLFNBQVMsQ0FBQyxXQUFXLEVBQUUsRUFBRSxTQUFTLEVBQUUsSUFBSSxFQUFFLENBQUMsQ0FBQztJQUNuRCxDQUFDO0FBQ0wsQ0FBQztBQUVELFNBQWdCLFlBQVk7SUFDeEIsSUFBSSxDQUFDO1FBQ0QsaUJBQWlCLEVBQUUsQ0FBQztRQUNwQixNQUFNLFlBQVksR0FBRyxlQUFlLEVBQUUsQ0FBQztRQUN2QyxJQUFJLEVBQUUsQ0FBQyxVQUFVLENBQUMsWUFBWSxDQUFDLEVBQUUsQ0FBQztZQUM5QixNQUFNLE9BQU8sR0FBRyxFQUFFLENBQUMsWUFBWSxDQUFDLFlBQVksRUFBRSxNQUFNLENBQUMsQ0FBQztZQUN0RCx1Q0FBWSxnQkFBZ0IsR0FBSyxJQUFJLENBQUMsS0FBSyxDQUFDLE9BQU8sQ0FBQyxFQUFHO1FBQzNELENBQUM7SUFDTCxDQUFDO0lBQUMsT0FBTyxDQUFDLEVBQUUsQ0FBQztRQUNULE9BQU8sQ0FBQyxLQUFLLENBQUMsMEJBQTBCLEVBQUUsQ0FBQyxDQUFDLENBQUM7SUFDakQsQ0FBQztJQUNELE9BQU8sZ0JBQWdCLENBQUM7QUFDNUIsQ0FBQztBQUVELFNBQWdCLFlBQVksQ0FBQyxRQUEyQjtJQUNwRCxJQUFJLENBQUM7UUFDRCxpQkFBaUIsRUFBRSxDQUFDO1FBQ3BCLE1BQU0sWUFBWSxHQUFHLGVBQWUsRUFBRSxDQUFDO1FBQ3ZDLEVBQUUsQ0FBQyxhQUFhLENBQUMsWUFBWSxFQUFFLElBQUksQ0FBQyxTQUFTLENBQUMsUUFBUSxFQUFFLElBQUksRUFBRSxDQUFDLENBQUMsQ0FBQyxDQUFDO0lBQ3RFLENBQUM7SUFBQyxPQUFPLENBQUMsRUFBRSxDQUFDO1FBQ1QsT0FBTyxDQUFDLEtBQUssQ0FBQywwQkFBMEIsRUFBRSxDQUFDLENBQUMsQ0FBQztRQUM3QyxNQUFNLENBQUMsQ0FBQztJQUNaLENBQUM7QUFDTCxDQUFDIiwic291cmNlc0NvbnRlbnQiOlsiaW1wb3J0ICogYXMgZnMgZnJvbSAnZnMnO1xuaW1wb3J0ICogYXMgcGF0aCBmcm9tICdwYXRoJztcbmltcG9ydCB7IE1DUFNlcnZlclNldHRpbmdzIH0gZnJvbSAnLi90eXBlcyc7XG5cbmNvbnN0IERFRkFVTFRfU0VUVElOR1M6IE1DUFNlcnZlclNldHRpbmdzID0ge1xuICAgIHBvcnQ6IDMwMDAsXG4gICAgYXV0b1N0YXJ0OiBmYWxzZSxcbiAgICBlbmFibGVEZWJ1Z0xvZzogZmFsc2UsXG4gICAgYWxsb3dlZE9yaWdpbnM6IFsnKiddLFxuICAgIG1heENvbm5lY3Rpb25zOiAxMFxufTtcblxuZnVuY3Rpb24gZ2V0U2V0dGluZ3NQYXRoKCk6IHN0cmluZyB7XG4gICAgcmV0dXJuIHBhdGguam9pbihFZGl0b3IuUHJvamVjdC5wYXRoLCAnc2V0dGluZ3MnLCAnbWNwLXNlcnZlci5qc29uJyk7XG59XG5cbmZ1bmN0aW9uIGVuc3VyZVNldHRpbmdzRGlyKCk6IHZvaWQge1xuICAgIGNvbnN0IHNldHRpbmdzRGlyID0gcGF0aC5kaXJuYW1lKGdldFNldHRpbmdzUGF0aCgpKTtcbiAgICBpZiAoIWZzLmV4aXN0c1N5bmMoc2V0dGluZ3NEaXIpKSB7XG4gICAgICAgIGZzLm1rZGlyU3luYyhzZXR0aW5nc0RpciwgeyByZWN1cnNpdmU6IHRydWUgfSk7XG4gICAgfVxufVxuXG5leHBvcnQgZnVuY3Rpb24gcmVhZFNldHRpbmdzKCk6IE1DUFNlcnZlclNldHRpbmdzIHtcbiAgICB0cnkge1xuICAgICAgICBlbnN1cmVTZXR0aW5nc0RpcigpO1xuICAgICAgICBjb25zdCBzZXR0aW5nc0ZpbGUgPSBnZXRTZXR0aW5nc1BhdGgoKTtcbiAgICAgICAgaWYgKGZzLmV4aXN0c1N5bmMoc2V0dGluZ3NGaWxlKSkge1xuICAgICAgICAgICAgY29uc3QgY29udGVudCA9IGZzLnJlYWRGaWxlU3luYyhzZXR0aW5nc0ZpbGUsICd1dGY4Jyk7XG4gICAgICAgICAgICByZXR1cm4geyAuLi5ERUZBVUxUX1NFVFRJTkdTLCAuLi5KU09OLnBhcnNlKGNvbnRlbnQpIH07XG4gICAgICAgIH1cbiAgICB9IGNhdGNoIChlKSB7XG4gICAgICAgIGNvbnNvbGUuZXJyb3IoJ0ZhaWxlZCB0byByZWFkIHNldHRpbmdzOicsIGUpO1xuICAgIH1cbiAgICByZXR1cm4gREVGQVVMVF9TRVRUSU5HUztcbn1cblxuZXhwb3J0IGZ1bmN0aW9uIHNhdmVTZXR0aW5ncyhzZXR0aW5nczogTUNQU2VydmVyU2V0dGluZ3MpOiB2b2lkIHtcbiAgICB0cnkge1xuICAgICAgICBlbnN1cmVTZXR0aW5nc0RpcigpO1xuICAgICAgICBjb25zdCBzZXR0aW5nc0ZpbGUgPSBnZXRTZXR0aW5nc1BhdGgoKTtcbiAgICAgICAgZnMud3JpdGVGaWxlU3luYyhzZXR0aW5nc0ZpbGUsIEpTT04uc3RyaW5naWZ5KHNldHRpbmdzLCBudWxsLCAyKSk7XG4gICAgfSBjYXRjaCAoZSkge1xuICAgICAgICBjb25zb2xlLmVycm9yKCdGYWlsZWQgdG8gc2F2ZSBzZXR0aW5nczonLCBlKTtcbiAgICAgICAgdGhyb3cgZTtcbiAgICB9XG59XG5cbmV4cG9ydCB7IERFRkFVTFRfU0VUVElOR1MgfTsiXX0=
+// 工具管理器设置相关函数
+function readToolManagerSettings() {
+    try {
+        ensureSettingsDir();
+        const settingsFile = getToolManagerSettingsPath();
+        if (fs.existsSync(settingsFile)) {
+            const content = fs.readFileSync(settingsFile, 'utf8');
+            return Object.assign(Object.assign({}, DEFAULT_TOOL_MANAGER_SETTINGS), JSON.parse(content));
+        }
+    }
+    catch (e) {
+        console.error('Failed to read tool manager settings:', e);
+    }
+    return Object.assign(Object.assign({}, DEFAULT_TOOL_MANAGER_SETTINGS), { configurations: [] });
+}
+function saveToolManagerSettings(settings) {
+    try {
+        ensureSettingsDir();
+        const settingsFile = getToolManagerSettingsPath();
+        fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+    }
+    catch (e) {
+        console.error('Failed to save tool manager settings:', e);
+        throw e;
+    }
+}
+function exportToolConfiguration(config) {
+    return JSON.stringify(config, null, 2);
+}
+function importToolConfiguration(configJson) {
+    try {
+        const config = JSON.parse(configJson);
+        // 验证配置格式
+        if (!config.id || !config.name || !Array.isArray(config.tools)) {
+            throw new Error('Invalid configuration format');
+        }
+        return config;
+    }
+    catch (e) {
+        console.error('Failed to parse tool configuration:', e);
+        throw new Error('Invalid JSON format or configuration structure');
+    }
+}

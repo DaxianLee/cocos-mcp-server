@@ -1,0 +1,41 @@
+{
+  "description": "AudioSource component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "clip": {
+      "type": "cc.AudioClip",
+      "description": "The default AudioClip to be played for this audio source.",
+      "default": null
+    },
+    "loop": {
+      "type": "Boolean",
+      "description": "Is looping enabled for this audio source?",
+      "default": false
+    },
+    "playOnAwake": {
+      "type": "Boolean",
+      "description": "Is the autoplay enabled? <br> Note that for most platform autoplay will only start <br> after a user gesture is received, according to the latest autoplay policy: <br> https://www.chromium.org/audio-v...",
+      "default": true
+    },
+    "volume": {
+      "type": "Float",
+      "description": "The volume of this audio source (0.0 to 1.0).<br> Note: Volume control may be ineffective on some platforms.",
+      "default": 1
+    },
+    "currentTime": {
+      "type": "Float",
+      "description": "Get the current playback time, in seconds."
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "getPCMData",
+    "getSampleRate",
+    "play",
+    "pause",
+    "stop",
+    "playOneShot"
+  ]
+}

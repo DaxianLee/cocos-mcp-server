@@ -1,0 +1,91 @@
+{
+  "description": "dragonBones.ArmatureDisplay component (extends UIRenderer)",
+  "inherits": "UIRenderer",
+  "properties": {
+    "dragonAsset": {
+      "type": "cc.DragonBonesAsset",
+      "description": "The DragonBones data contains the armatures information (bind pose bones, slots, draw order, attachments, skins, etc) and animations but does not hold any state.<br/> Multiple ArmatureDisplay can shar...",
+      "default": null
+    },
+    "dragonAtlasAsset": {
+      "type": "cc.DragonBonesAtlasAsset",
+      "description": "The atlas asset for the DragonBones.",
+      "default": null
+    },
+    "armatureName": {
+      "type": "String",
+      "description": "The name of current armature.",
+      "default": ""
+    },
+    "animationName": {
+      "type": "String",
+      "description": "The name of current playing animation.",
+      "default": ""
+    },
+    "timeScale": {
+      "type": "Float",
+      "description": "The time scale of this armature.",
+      "default": 1
+    },
+    "playTimes": {
+      "type": "Float",
+      "description": "The play times of the default animation.      -1 means using the value of config file;      0 means repeat for ever      >0 means repeat times",
+      "default": -1
+    },
+    "premultipliedAlpha": {
+      "type": "Boolean",
+      "description": "Indicates whether to enable premultiplied alpha. You should disable this option when image's transparent area appears to have opaque pixels, or enable this option when image's half transparent area ap...",
+      "default": false
+    },
+    "debugBones": {
+      "type": "Boolean",
+      "description": "Indicates whether open debug bones.",
+      "default": false
+    },
+    "enableBatch": {
+      "type": "Boolean",
+      "description": "Enabled batch model. If rendering a large number of identical textures and simple skeleton animations, enabling batching can reduce the number of drawcalls and improve rendering efficiency, otherwise ...",
+      "default": false
+    },
+    "sockets": {
+      "type": "Object",
+      "description": "The bone sockets this animation component maintains.<br> Sockets have to be registered here before attaching custom nodes to animated bones.",
+      "default": []
+    },
+    "attachUtil": {
+      "type": "Enum",
+      "description": "The tool for mounting functionality."
+    },
+    "customMaterial": {
+      "type": "cc.Material",
+      "description": "Custom material.",
+      "default": null
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "initFactory",
+    "destroyRenderData",
+    "getArmatureKey",
+    "setAnimationCacheMode",
+    "isAnimationCached",
+    "updateAnimation",
+    "querySockets",
+    "querySocketPathByName",
+    "playAnimation",
+    "updateAnimationCache",
+    "invalidAnimationCache",
+    "getArmatureNames",
+    "getAnimationNames",
+    "on",
+    "off",
+    "once",
+    "addEventListener",
+    "removeEventListener",
+    "buildArmature",
+    "armature",
+    "markForUpdateRenderData"
+  ]
+}

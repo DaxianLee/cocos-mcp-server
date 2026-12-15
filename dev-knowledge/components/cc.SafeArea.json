@@ -1,0 +1,17 @@
+{
+  "description": "SafeArea component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "symmetric": {
+      "type": "Boolean",
+      "description": "symmetric",
+      "default": true
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "updateArea"
+  ]
+}

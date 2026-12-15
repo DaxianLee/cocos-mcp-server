@@ -1,14 +1,30 @@
 export interface MCPServerSettings {
+    /**
+     * The port the user asked for. Never overwritten by a runtime fallback — otherwise a
+     * one-off collision would ratchet the preference forward permanently (3000 → 3001 →
+     * 3002 …) and the server would never return to the requested port once it is free.
+     */
     port: number;
+    /**
+     * The port the server most recently bound and the AI clients are configured on.
+     * Equals `port` unless it was unusable at launch. Runtime state, not a preference.
+     */
+    activePort?: number;
     autoStart: boolean;
-    enableDebugLog: boolean;
-    allowedOrigins: string[];
     maxConnections: number;
+    /**
+     * Bind to 0.0.0.0 instead of 127.0.0.1 so other machines on the LAN can reach the
+     * server. OFF by default and deliberately so: the /mcp endpoint has no caller-side
+     * authentication at all, so switching this on lets anyone who can route to this
+     * host drive the editor — all enabled operations, including project file writes.
+     */
+    allowLanAccess?: boolean;
 }
 
 export interface ServerStatus {
     running: boolean;
     port: number;
+    clients: number;
 }
 
 export interface ToolDefinition {
@@ -32,14 +48,15 @@ export interface NodeInfo {
     uuid: string;
     name: string;
     active: boolean;
-    position?: { x: number; y: number; z: number };
-    rotation?: { x: number; y: number; z: number };
-    scale?: { x: number; y: number; z: number };
+    position?: { x: number; y: number; z?: number };
+    rotation?: { x: number; y: number; z: number } | number;  // number for 2D (z angle)
+    scale?: { x: number; y: number; z?: number };
     parent?: string;
     children?: string[];
     components?: ComponentInfo[];
     layer?: number;
-    mobility?: number;
+    mobility?: number;   // only present for 3D nodes
+    is2D?: boolean;      // auto-detected: true if UITransform present
 }
 
 export interface ComponentInfo {
@@ -86,8 +103,8 @@ export interface ProjectInfo {
 }
 
 export interface ConsoleMessage {
-    timestamp?: string;
-    type: string;
+    timestamp: string;
+    type: 'log' | 'warn' | 'error' | 'info';
     message: string;
     stack?: string;
 }
@@ -112,6 +129,14 @@ export interface ValidationResult {
     valid: boolean;
     issueCount: number;
     issues: ValidationIssue[];
+}
+
+export interface MCPClient {
+    id: string;
+    lastActivity: Date;
+    userAgent?: string;
+    response?: any;
+    heartbeatTimer?: ReturnType<typeof setInterval>;
 }
 
 export interface ToolExecutor {

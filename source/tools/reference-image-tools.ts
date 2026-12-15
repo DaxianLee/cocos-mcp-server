@@ -19,7 +19,7 @@ export class ReferenceImageTools implements ToolExecutor {
                         paths: {
                             type: 'array',
                             items: { type: 'string' },
-                            description: 'Image file paths to add (REQUIRED for add action). Array of absolute paths to image files. Supported formats: PNG, JPG, JPEG, GIF. Examples: ["/Users/username/Desktop/mockup.png", "/path/to/ui-design.jpg"]. Files must exist and be readable.'
+                            description: 'Image file paths to add (REQUIRED for add action). Array of absolute paths to image files. Supported formats: PNG, JPG, JPEG, GIF. Examples: ["/path/to/mockup.png", "/path/to/ui-design.jpg"]. Files must exist and be readable.'
                         },
                         // For remove action
                         removePaths: {
@@ -30,7 +30,7 @@ export class ReferenceImageTools implements ToolExecutor {
                         // For switch action
                         path: {
                             type: 'string',
-                            description: 'Target reference image path (REQUIRED for switch action). Absolute path to previously added reference image. Must match exactly with previously added image path. Example: "/Users/username/Desktop/design-mockup.png".'
+                            description: 'Target reference image path (REQUIRED for switch action). Absolute path to previously added reference image. Must match exactly with previously added image path. Example: "/path/to/design-mockup.png".'
                         },
                         sceneUUID: {
                             type: 'string',
@@ -143,155 +143,162 @@ export class ReferenceImageTools implements ToolExecutor {
             case 'reference_image_display':
                 return await this.handleImageDisplay(args);
             default:
-                throw new Error(`Unknown tool: ${toolName}`);
+                return { success: false, error: 'Unknown tool: ' + toolName };
         }
     }
 
     private async addReferenceImage(paths: string[]): Promise<ToolResponse> {
-        // 验证路径格式
-        const invalidPaths = paths.filter(path => !path || typeof path !== 'string');
-        if (invalidPaths.length > 0) {
-            return {
-                success: false,
-                error: `Invalid paths provided: ${invalidPaths.join(', ')}`
-            };
-        }
-
-        try {
-            await Editor.Message.request('reference-image', 'add-image', paths);
-            return {
-                success: true,
-                data: {
-                    addedPaths: paths,
-                    count: paths.length,
-                    message: `Added ${paths.length} reference image(s)`
-                }
-            };
-        } catch (err: any) {
-            // 增强错误信息
-            let errorMessage = err.message;
-            if (err.message.includes('not found') || err.message.includes('not exist')) {
-                errorMessage = `Image file not found: ${paths.join(', ')}. Please check if the file exists and the path is correct.`;
-            } else if (err.message.includes('permission')) {
-                errorMessage = `Permission denied accessing image files: ${paths.join(', ')}. Please check file permissions.`;
-            } else if (err.message.includes('format')) {
-                errorMessage = `Unsupported image format: ${paths.join(', ')}. Please use supported formats (PNG, JPG, JPEG).`;
+        return new Promise((resolve) => {
+            // 验证路径格式
+            const invalidPaths = paths.filter(path => !path || typeof path !== 'string');
+            if (invalidPaths.length > 0) {
+                resolve({
+                    success: false,
+                    error: `Invalid paths provided: ${invalidPaths.join(', ')}`
+                });
+                return;
             }
 
-            return {
-                success: false,
-                error: errorMessage,
-                data: {
-                    failedPaths: paths,
-                    suggestion: 'Please verify the image paths and file existence.'
+            Editor.Message.request('reference-image', 'add-image', paths).then(() => {
+                resolve({
+                    success: true,
+                    data: {
+                        addedPaths: paths,
+                        count: paths.length,
+                        message: `Added ${paths.length} reference image(s)`
+                    }
+                });
+            }).catch((err: Error) => {
+                // 增强错误信息
+                let errorMessage = err.message;
+                if (err.message.includes('not found') || err.message.includes('not exist')) {
+                    errorMessage = `Image file not found: ${paths.join(', ')}. Please check if the file exists and the path is correct.`;
+                } else if (err.message.includes('permission')) {
+                    errorMessage = `Permission denied accessing image files: ${paths.join(', ')}. Please check file permissions.`;
+                } else if (err.message.includes('format')) {
+                    errorMessage = `Unsupported image format: ${paths.join(', ')}. Please use supported formats (PNG, JPG, JPEG).`;
                 }
-            };
-        }
+
+                resolve({
+                    success: false,
+                    error: errorMessage,
+                    data: {
+                        failedPaths: paths,
+                        suggestion: 'Please verify the image paths and file existence.'
+                    }
+                });
+            });
+        });
     }
 
     private async removeReferenceImage(paths?: string[]): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('reference-image', 'remove-image', paths);
-            const message = paths && paths.length > 0 ?
-                `Removed ${paths.length} reference image(s)` :
-                'Removed current reference image';
-            return {
-                success: true,
-                message: message
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('reference-image', 'remove-image', paths).then(() => {
+                const message = paths && paths.length > 0 ?
+                    `Removed ${paths.length} reference image(s)` :
+                    'Removed current reference image';
+                resolve({
+                    success: true,
+                    message: message
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async switchReferenceImage(path: string, sceneUUID?: string): Promise<ToolResponse> {
-        // 验证路径格式
-        if (!path || typeof path !== 'string') {
-            return {
-                success: false,
-                error: 'Invalid image path provided. Please provide a valid file path.'
-            };
-        }
-
-        try {
-            const args = sceneUUID ? [path, sceneUUID] : [path];
-            const result: any = await Editor.Message.request('reference-image', 'switch-image', ...args);
-            // 检查是否有警告信息
-            const hasWarning = result && (result.warning || result.message?.includes('blank') || result.message?.includes('not found'));
-
-            return {
-                success: true,
-                data: {
-                    path: path,
-                    sceneUUID: sceneUUID,
-                    message: `Switched to reference image: ${path}`,
-                    warning: hasWarning ? 'Image may be blank or not found. Please verify the image file exists.' : undefined
-                },
-                warning: hasWarning ? 'Image may be blank or not found. Please verify the image file exists.' : undefined
-            };
-        } catch (err: any) {
-            let errorMessage = err.message;
-            if (err.message.includes('not found') || err.message.includes('not exist')) {
-                errorMessage = `Image file not found: ${path}. Please check if the file exists and the path is correct.`;
-            } else if (err.message.includes('permission')) {
-                errorMessage = `Permission denied accessing image file: ${path}. Please check file permissions.`;
-            } else if (err.message.includes('format')) {
-                errorMessage = `Unsupported image format: ${path}. Please use supported formats (PNG, JPG, JPEG).`;
+        return new Promise((resolve) => {
+            // 验证路径格式
+            if (!path || typeof path !== 'string') {
+                resolve({
+                    success: false,
+                    error: 'Invalid image path provided. Please provide a valid file path.'
+                });
+                return;
             }
 
-            return {
-                success: false,
-                error: errorMessage,
-                data: {
-                    failedPath: path,
-                    suggestion: 'Please verify the image path and file existence.'
+            const args = sceneUUID ? [path, sceneUUID] : [path];
+            Editor.Message.request('reference-image', 'switch-image', ...args).then((result: any) => {
+                // 检查是否有警告信息
+                const hasWarning = result && (result.warning || result.message?.includes('blank') || result.message?.includes('not found'));
+
+                resolve({
+                    success: true,
+                    data: {
+                        path: path,
+                        sceneUUID: sceneUUID,
+                        message: `Switched to reference image: ${path}`,
+                        warning: hasWarning ? 'Image may be blank or not found. Please verify the image file exists.' : undefined
+                    },
+                    warning: hasWarning ? 'Image may be blank or not found. Please verify the image file exists.' : undefined
+                });
+            }).catch((err: Error) => {
+                let errorMessage = err.message;
+                if (err.message.includes('not found') || err.message.includes('not exist')) {
+                    errorMessage = `Image file not found: ${path}. Please check if the file exists and the path is correct.`;
+                } else if (err.message.includes('permission')) {
+                    errorMessage = `Permission denied accessing image file: ${path}. Please check file permissions.`;
+                } else if (err.message.includes('format')) {
+                    errorMessage = `Unsupported image format: ${path}. Please use supported formats (PNG, JPG, JPEG).`;
                 }
-            };
-        }
+
+                resolve({
+                    success: false,
+                    error: errorMessage,
+                    data: {
+                        failedPath: path,
+                        suggestion: 'Please verify the image path and file existence.'
+                    }
+                });
+            });
+        });
     }
 
     private async setReferenceImageData(key: string, value: any): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('reference-image', 'set-image-data', key, value);
-            return {
-                success: true,
-                data: {
-                    key: key,
-                    value: value,
-                    message: `Reference image ${key} set to ${value}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('reference-image', 'set-image-data', key, value).then(() => {
+                resolve({
+                    success: true,
+                    data: {
+                        key: key,
+                        value: value,
+                        message: `Reference image ${key} set to ${value}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async queryReferenceImageConfig(): Promise<ToolResponse> {
-        try {
-            const config: any = await Editor.Message.request('reference-image', 'query-config');
-            // 数据一致性检查
-            const consistencyIssues = this.checkDataConsistency(config);
+        return new Promise((resolve) => {
+            Editor.Message.request('reference-image', 'query-config').then((config: any) => {
+                // 数据一致性检查
+                const consistencyIssues = this.checkDataConsistency(config);
 
-            return {
-                success: true,
-                data: {
-                    ...config,
-                    dataConsistency: {
-                        issues: consistencyIssues,
-                        hasIssues: consistencyIssues.length > 0
-                    }
-                },
-                warning: consistencyIssues.length > 0 ?
-                    `Data consistency issues detected: ${consistencyIssues.join(', ')}` : undefined
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+                resolve({
+                    success: true,
+                    data: {
+                        ...config,
+                        dataConsistency: {
+                            issues: consistencyIssues,
+                            hasIssues: consistencyIssues.length > 0
+                        }
+                    },
+                    warning: consistencyIssues.length > 0 ?
+                        `Data consistency issues detected: ${consistencyIssues.join(', ')}` : undefined
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private checkDataConsistency(config: any): string[] {
         const issues: string[] = [];
-        
+
         if (!config) {
             issues.push('No configuration data available');
             return issues;
@@ -299,10 +306,10 @@ export class ReferenceImageTools implements ToolExecutor {
 
         // 检查配置中的图片列表
         if (config.images && Array.isArray(config.images)) {
-            const deletedImages = config.images.filter((img: any) => 
+            const deletedImages = config.images.filter((img: any) =>
                 img.path && (img.path.includes('deleted') || img.path.includes('nonexistent'))
             );
-            
+
             if (deletedImages.length > 0) {
                 issues.push(`Found ${deletedImages.length} deleted/nonexistent images in configuration`);
             }
@@ -329,116 +336,127 @@ export class ReferenceImageTools implements ToolExecutor {
     }
 
     private async queryCurrentReferenceImage(): Promise<ToolResponse> {
-        try {
-            const current: any = await Editor.Message.request('reference-image', 'query-current');
-            return {
-                success: true,
-                data: current
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('reference-image', 'query-current').then((current: any) => {
+                resolve({
+                    success: true,
+                    data: current
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async refreshReferenceImage(): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('reference-image', 'refresh');
-            return {
-                success: true,
-                message: 'Reference image refreshed'
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('reference-image', 'refresh').then(() => {
+                resolve({
+                    success: true,
+                    message: 'Reference image refreshed'
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async setReferenceImagePosition(x: number, y: number): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('reference-image', 'set-image-data', 'x', x);
-            await Editor.Message.request('reference-image', 'set-image-data', 'y', y);
+        return new Promise(async (resolve) => {
+            try {
+                await Editor.Message.request('reference-image', 'set-image-data', 'x', x);
+                await Editor.Message.request('reference-image', 'set-image-data', 'y', y);
 
-            return {
-                success: true,
-                data: {
-                    x: x,
-                    y: y,
-                    message: `Reference image position set to (${x}, ${y})`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+                resolve({
+                    success: true,
+                    data: {
+                        x: x,
+                        y: y,
+                        message: `Reference image position set to (${x}, ${y})`
+                    }
+                });
+            } catch (err: any) {
+                resolve({ success: false, error: err.message });
+            }
+        });
     }
 
     private async setReferenceImageScale(sx: number, sy: number): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('reference-image', 'set-image-data', 'sx', sx);
-            await Editor.Message.request('reference-image', 'set-image-data', 'sy', sy);
+        return new Promise(async (resolve) => {
+            try {
+                await Editor.Message.request('reference-image', 'set-image-data', 'sx', sx);
+                await Editor.Message.request('reference-image', 'set-image-data', 'sy', sy);
 
-            return {
-                success: true,
-                data: {
-                    sx: sx,
-                    sy: sy,
-                    message: `Reference image scale set to (${sx}, ${sy})`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+                resolve({
+                    success: true,
+                    data: {
+                        sx: sx,
+                        sy: sy,
+                        message: `Reference image scale set to (${sx}, ${sy})`
+                    }
+                });
+            } catch (err: any) {
+                resolve({ success: false, error: err.message });
+            }
+        });
     }
 
     private async setReferenceImageOpacity(opacity: number): Promise<ToolResponse> {
-        try {
-            await Editor.Message.request('reference-image', 'set-image-data', 'opacity', opacity);
-            return {
-                success: true,
-                data: {
-                    opacity: opacity,
-                    message: `Reference image opacity set to ${opacity}`
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+        return new Promise((resolve) => {
+            Editor.Message.request('reference-image', 'set-image-data', 'opacity', opacity).then(() => {
+                resolve({
+                    success: true,
+                    data: {
+                        opacity: opacity,
+                        message: `Reference image opacity set to ${opacity}`
+                    }
+                });
+            }).catch((err: Error) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private async listReferenceImages(): Promise<ToolResponse> {
-        try {
-            const config = await Editor.Message.request('reference-image', 'query-config');
-            const current = await Editor.Message.request('reference-image', 'query-current');
+        return new Promise(async (resolve) => {
+            try {
+                const config = await Editor.Message.request('reference-image', 'query-config');
+                const current = await Editor.Message.request('reference-image', 'query-current');
 
-            return {
-                success: true,
-                data: {
-                    config: config,
-                    current: current,
-                    message: 'Reference image information retrieved'
-                }
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+                resolve({
+                    success: true,
+                    data: {
+                        config: config,
+                        current: current,
+                        message: 'Reference image information retrieved'
+                    }
+                });
+            } catch (err: any) {
+                resolve({ success: false, error: err.message });
+            }
+        });
     }
 
     private async clearAllReferenceImages(): Promise<ToolResponse> {
-        try {
-            // Remove all reference images by calling remove-image without paths
-            await Editor.Message.request('reference-image', 'remove-image');
+        return new Promise(async (resolve) => {
+            try {
+                // Remove all reference images by calling remove-image without paths
+                await Editor.Message.request('reference-image', 'remove-image');
 
-            return {
-                success: true,
-                message: 'All reference images cleared'
-            };
-        } catch (err: any) {
-            return { success: false, error: err.message };
-        }
+                resolve({
+                    success: true,
+                    message: 'All reference images cleared'
+                });
+            } catch (err: any) {
+                resolve({ success: false, error: err.message });
+            }
+        });
     }
 
     // New handler methods for optimized tools
     private async handleImageManagement(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'add':
                 return await this.addReferenceImage(args.paths);
@@ -455,7 +473,7 @@ export class ReferenceImageTools implements ToolExecutor {
 
     private async handleImageQuery(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'get_config':
                 return await this.queryReferenceImageConfig();
@@ -470,7 +488,7 @@ export class ReferenceImageTools implements ToolExecutor {
 
     private async handleImageTransform(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'set_position':
                 return await this.setReferenceImagePosition(args.x, args.y);
@@ -487,7 +505,7 @@ export class ReferenceImageTools implements ToolExecutor {
 
     private async handleImageDisplay(args: any): Promise<ToolResponse> {
         const { action } = args;
-        
+
         switch (action) {
             case 'refresh':
                 return await this.refreshReferenceImage();
@@ -495,5 +513,4 @@ export class ReferenceImageTools implements ToolExecutor {
                 return { success: false, error: `Unknown image display action: ${action}` };
         }
     }
-
 }

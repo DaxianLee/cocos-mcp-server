@@ -1,0 +1,33 @@
+{
+  "description": "Mask component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "type": {
+      "type": "Enum",
+      "description": "The mask type.",
+      "default": 0
+    },
+    "inverted": {
+      "type": "Boolean",
+      "description": "Reverse mask.",
+      "default": false
+    },
+    "segments": {
+      "type": "Float",
+      "description": "The segments for ellipse mask. TODO: remove segments, not supported by graphics",
+      "default": 64
+    },
+    "alphaThreshold": {
+      "type": "Float",
+      "description": "The alpha threshold.(Not supported Canvas Mode) <br/> The content is drawn only where the stencil have pixel with alpha greater than the alphaThreshold. <br/> Should be a float between 0 and 1. <br/> ...",
+      "default": 0.1
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "onRestore",
+    "isHit"
+  ]
+}

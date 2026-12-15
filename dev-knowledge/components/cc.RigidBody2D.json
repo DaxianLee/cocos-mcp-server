@@ -1,0 +1,92 @@
+{
+  "description": "RigidBody2D component (extends Component)",
+  "inherits": "Component",
+  "properties": {
+    "group": {
+      "type": "Float",
+      "description": "Gets or sets the group of the rigid body.",
+      "default": 1
+    },
+    "enabledContactListener": {
+      "type": "Boolean",
+      "description": "enabledContactListener",
+      "default": false
+    },
+    "bullet": {
+      "type": "Boolean",
+      "description": "Is this a fast moving body that should be prevented from tunneling through other moving bodies? Note : - All bodies are prevented from tunneling through kinematic and static bodies. This setting is on...",
+      "default": false
+    },
+    "type": {
+      "type": "Enum",
+      "description": "Rigidbody type : Static, Kinematic, Dynamic or Animated.",
+      "default": 2
+    },
+    "allowSleep": {
+      "type": "Boolean",
+      "description": "Set this flag to false if this body should never fall asleep. Note that this increases CPU usage.",
+      "default": true
+    },
+    "gravityScale": {
+      "type": "Float",
+      "description": "Scale the gravity applied to this body.",
+      "default": 1
+    },
+    "linearDamping": {
+      "type": "Float",
+      "description": "Linear damping is use to reduce the linear velocity. The damping parameter can be larger than 1, but the damping effect becomes sensitive to the time step when the damping parameter is large.",
+      "default": 0
+    },
+    "angularDamping": {
+      "type": "Float",
+      "description": "Angular damping is use to reduce the angular velocity. The damping parameter can be larger than 1 but the damping effect becomes sensitive to the time step when the damping parameter is large.",
+      "default": 0
+    },
+    "linearVelocity": {
+      "type": "cc.Vec2",
+      "description": "The linear velocity of the body's origin in world co-ordinates.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "angularVelocity": {
+      "type": "Float",
+      "description": "The angular velocity of the body in radians/second.",
+      "default": 0
+    },
+    "fixedRotation": {
+      "type": "Boolean",
+      "description": "Should this body be prevented from rotating?",
+      "default": false
+    },
+    "awakeOnLoad": {
+      "type": "Boolean",
+      "description": "Whether to wake up this rigid body during initialization.",
+      "default": true
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "isAwake",
+    "wakeUp",
+    "sleep",
+    "getMass",
+    "applyForce",
+    "applyForceToCenter",
+    "applyTorque",
+    "applyLinearImpulse",
+    "applyLinearImpulseToCenter",
+    "applyAngularImpulse",
+    "getLinearVelocityFromWorldPoint",
+    "getLocalVector",
+    "getWorldVector",
+    "getLocalPoint",
+    "getWorldPoint",
+    "getLocalCenter",
+    "getWorldCenter",
+    "getInertia"
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "description": "HingeJoint2D component (extends Joint2D)",
+  "inherits": "Joint2D",
+  "properties": {
+    "enableLimit": {
+      "type": "Boolean",
+      "description": "Enable joint limit?",
+      "default": false
+    },
+    "lowerAngle": {
+      "type": "Float",
+      "description": "The lower angle.",
+      "default": 0
+    },
+    "upperAngle": {
+      "type": "Float",
+      "description": "The upper angle.",
+      "default": 0
+    },
+    "enableMotor": {
+      "type": "Boolean",
+      "description": "Enable joint motor?",
+      "default": false
+    },
+    "maxMotorTorque": {
+      "type": "Float",
+      "description": "The maxium torque can be applied to rigidbody to rearch the target motor speed.",
+      "default": 1000
+    },
+    "motorSpeed": {
+      "type": "Float",
+      "description": "The expected motor speed.",
+      "default": 0
+    },
+    "anchor": {
+      "type": "cc.Vec2",
+      "description": "The position of Joint2D in the attached rigid body's local space.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "connectedAnchor": {
+      "type": "cc.Vec2",
+      "description": "The position of Joint2D in the connected rigid body's local space.",
+      "default": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "collideConnected": {
+      "type": "Boolean",
+      "description": "whether collision is turned on between two rigid bodies connected by a joint.",
+      "default": false
+    },
+    "connectedBody": {
+      "type": "cc.RigidBody2D",
+      "description": "The jointed rigid body, null means link to a static rigid body at the world origin.",
+      "default": null
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "apply"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "description": "Canvas component (extends RenderRoot2D)",
+  "inherits": "RenderRoot2D",
+  "properties": {
+    "cameraComponent": {
+      "type": "cc.Camera",
+      "description": "The camera component that will be aligned with this canvas",
+      "default": null
+    },
+    "alignCanvasWithScreen": {
+      "type": "Boolean",
+      "description": "Align canvas with screen",
+      "default": true
+    }
+  },
+  "usage": {
+    "notes": []
+  }
+}

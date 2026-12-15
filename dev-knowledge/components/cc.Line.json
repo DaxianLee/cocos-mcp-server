@@ -1,0 +1,20 @@
+{
+  "description": "Line component (extends )",
+  "inherits": "",
+  "properties": {
+    "s": {
+      "type": "cc.Vec3",
+      "description": "The start point."
+    },
+    "e": {
+      "type": "cc.Vec3",
+      "description": "The end point."
+    }
+  },
+  "usage": {
+    "notes": []
+  },
+  "methods": [
+    "length"
+  ]
+}
