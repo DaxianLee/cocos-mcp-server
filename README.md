@@ -44,17 +44,19 @@
 
 从 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) 下载对应系统的 ZIP，或按下方说明运行 `npm run package` 自行打包。安装包已含运行依赖，使用者无需安装 npm 或执行脚本。
 
-| OS | ZIP · v1.8.4 |
+| OS | ZIP · v1.8.6 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.4-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.4-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.4-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
 
 1. 在 Dashboard 打开目标项目，进入 **扩展 → 扩展管理器**。
 2. 选择以下一种方式导入。
    - **从扩展目录安装**。将 ZIP 完整解压到独立文件夹。点管理器左上角「导入」图标旁的下拉箭头，选择 **导入扩展文件夹**，选中直接包含 `package.json` 的目录。
    - **直接导入 ZIP**。点击「导入」图标选择原始压缩包，无需解压。旧版界面请用 **项目 → ＋**。
 3. 在 **已安装扩展** 中确认 **vberAI · Cocos MCP** 已启用。若提示重新安装，请先确认已备份旧版。
+
+默认在打开面板时向 vberAI 查询版本，有新版时按面板语言请求更新日志。插件不发送账号、设备标识或项目内容。在「服务器」中可关闭自动检查，或点击「检查更新」手动查看。下载页仅在点击后打开，断网不会影响 MCP 工具。
 
 纯画面截图需要 Chrome、Chromium 或 Edge。Creator 内置 Node 低于 18 时，还需在 PATH 中提供 Node.js 18+。
 

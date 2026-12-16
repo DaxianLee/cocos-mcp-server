@@ -218,8 +218,63 @@
 .mcp-app .preference { display: flex; gap: 15px; align-items: center; padding: 12px 1px; cursor: pointer; }
 .mcp-app .preference + .preference { border-top: 1px solid var(--line); }
 .mcp-app .preference > svg { width: 19px; height: 19px; color: #a1afb5; }
-.mcp-app .preference span { flex: 1; font-weight: 540; }
+.mcp-app .preference > span { flex: 1; font-weight: 540; }
 .mcp-app .preference small { display: block; margin-top: 3px; }
+.mcp-app .update-controls { border-top: 1px solid var(--line); cursor: default; flex-wrap: wrap; }
+.mcp-app .update-controls label { flex: 1 1 155px; cursor: pointer; overflow-wrap: anywhere; }
+.mcp-app .update-spinner {
+    display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%;
+    color: var(--accent); border: 2px solid #a1fa7240; border-top-color: currentColor; border-right-color: currentColor;
+    animation: mcp-update-spin .8s linear infinite;
+}
+@keyframes mcp-update-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .mcp-app .update-spinner { animation: none; }
+}
+.mcp-app .release-dialog {
+    --inset: clamp(18px, 4%, 26px);
+    color: var(--text); background: #101517; font: inherit; border: 1px solid #394641;
+    border-radius: 18px; padding: 0; width: min(500px, 92%); max-height: 92%; overflow: auto;
+    box-shadow: 0 28px 80px #000a; overflow-wrap: anywhere;
+}
+.mcp-app .release-dialog::backdrop { background: #040709b8; backdrop-filter: blur(3px); }
+.mcp-app .release-hero {
+    position: relative; isolation: isolate; overflow: hidden; padding: 22px var(--inset);
+    padding-inline-end: 34%; background: linear-gradient(110deg,#151c1e,#112019);
+    border-bottom: 1px solid #2a3532;
+}
+.mcp-app .release-art {
+    position: absolute; width: 57%; top: 50%; transform: translateY(-50%); inset-inline-end: -4%;
+    mask-image: linear-gradient(90deg,transparent 8%,#000 50%); z-index: -1; pointer-events: none;
+}
+.mcp-app[dir=rtl] .release-art { mask-image: linear-gradient(-90deg,transparent 8%,#000 50%); }
+.mcp-app .release-brand { display: flex; align-items: center; gap: 9px; width: fit-content; color: #d2dcd9; font-weight: 550; }
+.mcp-app .release-brand img { border-radius: 8px; outline: 1px solid #ffffff1a; }
+.mcp-app .release-brand strong { font-size: 19px; letter-spacing: -.8px; color: var(--text); }
+.mcp-app .release-brand span { color: #637371; font-size: 18px; font-weight: 300; }
+.mcp-app .release-dialog h2 {
+    font-size: 22px; letter-spacing: -.4px; line-height: 1.32; margin-block: 20px 6px;
+    display: block; outline: none;
+}
+.mcp-app .release-dialog h2 bdi, .mcp-app .release-dialog h2 .vb-icon { color: var(--accent); }
+.mcp-app .release-dialog h2 bdi { display: inline-block; margin-inline-start: 4px; }
+.mcp-app .release-dialog h2 :is(.vb-icon,.update-spinner) { vertical-align: -.15em; margin-inline-end: 10px; }
+.mcp-app .release-dialog h2 .vb-icon { width: 24px; height: 24px; }
+.mcp-app .release-dialog h2 .release-warning { color: #ffc57c; }
+.mcp-app .release-hero p { color: #a7b6b2; }
+.mcp-app .release-hero p bdi { font: 12px var(--mono); }
+.mcp-app .release-notes { padding: 20px var(--inset); border-bottom: 1px solid var(--line); }
+.mcp-app .release-notes h3 { font-size: 14px; margin-bottom: 10px; }
+.mcp-app .release-notes h3 .vb-icon { color: var(--accent); }
+.mcp-app .release-notes p { white-space: pre-wrap; max-height: 38vh; overflow: auto; user-select: text; font-size: 13px; line-height: 1.9; color: #c4cfd0; }
+.mcp-app .release-dialog .actions { padding: 16px var(--inset); justify-content: flex-end; }
+.mcp-app .release-dialog .quiet { margin-inline-end: auto; background: transparent; border-color: transparent; color: #b9c5c2; padding-inline: 2px; }
+.mcp-app .release-dialog .quiet:enabled:hover { color: white; }
+@container (max-width: 455px) {
+    .mcp-app .release-hero { padding-inline-end: var(--inset); }
+    .mcp-app .release-art { opacity: .28; inset-inline-end: -12%; }
+    .mcp-app .release-dialog h2 { font-size: 19px; }
+}
 :where(.mcp-app,.profiles-app) input[type=checkbox] {
     flex: none;
     box-sizing: border-box;

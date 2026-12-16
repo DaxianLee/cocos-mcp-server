@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Verifica aggiornamenti all’apertura del pannello",
+    "update_installed": "Versione installata",
+    "update_failed": "Verifica non riuscita",
+    "update_retry": "Riprova",
+    "update_download": "Pagina di download",
+    "update_close": "Chiudi",
+    "check_for_updates": "Controlla aggiornamenti",
+    "update_checking": "Controllo in corso...",
+    "update_available_title": "Aggiornamento disponibile",
+    "update_changelog": "Novità",
+    "update_changelog_empty": "Per questa versione non sono state fornite note di rilascio.",
+    "update_skip_version": "Salta v{0}",
+    "update_no_update": "Stai usando la versione più recente",
     "contact_tab": "Contattami",
     "contact_title": "Impariamo insieme",
     "contact_note": "Scansiona il codice con WeChat o scrivimi un’email. Raccontami come usi l’IA in Cocos.",

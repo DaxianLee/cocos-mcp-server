@@ -6,7 +6,7 @@
             </a>
             <span class="slash">/</span>
             <span class="product">Cocos MCP</span>
-            <small class="version">v{{ currentPluginVersion }}</small>
+            <button class="version" :title="t('check_for_updates')" :disabled="checking" @click="checkUpdates(true)">v{{ currentPluginVersion }}</button>
         </div>
         <div class="actions">
             <label class="language">
@@ -91,6 +91,16 @@
                         {{ t('lan_access_warning') }} <code v-if="lanUrl">{{ lanUrl }}</code>
                     </div>
                 </form>
+                <div class="preference update-controls">
+                    <mcp-icon name="refresh"></mcp-icon>
+                    <label for="auto-check">{{ t('update_auto') }}<small>vberAI · Cocos MCP v{{ currentPluginVersion }}</small></label>
+                    <button :disabled="checking" :aria-busy="checking" @click="checkUpdates(true)">
+                        <span v-if="checking" class="update-spinner" aria-hidden="true"></span>
+                        {{ checking ? t('update_checking') : t('check_for_updates') }}
+                    </button>
+                    <input id="auto-check" type="checkbox" role="switch" :checked="autoCheck" @change="setAutoCheck($event.target.checked)">
+                </div>
+                <p v-if="updateSaveFailed" class="error" role="alert">{{ t('config_operation_failed') }}</p>
                 <a class="studio-example" href="https://www.vberai.com/zh-CN/studio" @click.prevent="openExternalUrl($event.currentTarget.href)">
                     <span class="studio-art" aria-hidden="true">
                         <img v-for="(src, index) in studioImages" :key="index" :src="src" alt="">
@@ -210,6 +220,44 @@
             </section>
         </div>
     </main>
+    <dialog class="release-dialog" ref="updateDialog" aria-labelledby="release-title" aria-describedby="release-detail">
+        <div class="release-hero">
+            <img :src="serverArt" alt="" class="release-art">
+            <div class="release-brand" dir="ltr">
+                <img :src="brandIcon" alt="" width="30" height="30"><strong>vberAI</strong>
+                <span aria-hidden="true">/</span> Cocos MCP
+            </div>
+            <h2 id="release-title" role="status" tabindex="-1" autofocus>
+                <template v-if="checking">
+                    <span class="update-spinner" aria-hidden="true"></span>{{ t('update_checking') }}
+                </template>
+                <template v-else-if="update?.status === 'available'">
+                    {{ t('update_available_title') }} <bdi dir="ltr">v{{ update.latestVersion }}</bdi>
+                </template>
+                <template v-else-if="update?.status === 'current'">
+                    <mcp-icon name="verified"></mcp-icon>{{ t('update_no_update') }}
+                </template>
+                <template v-else>
+                    <mcp-icon name="alert" class="release-warning"></mcp-icon>{{ t('update_failed') }}
+                </template>
+            </h2>
+            <p id="release-detail">{{ t('update_installed') }} <bdi dir="ltr">v{{ currentPluginVersion }}</bdi></p>
+        </div>
+        <div v-if="update?.status === 'available' || (update?.status === 'current' && update.latestVersion === currentPluginVersion && update.changelog)" class="release-notes">
+            <h3><mcp-icon name="notes"></mcp-icon>{{ t('update_changelog') }}</h3>
+            <p dir="auto">{{ update.changelog || t('update_changelog_empty') }}</p>
+        </div>
+        <div class="actions">
+            <button v-if="update?.status === 'available'" class="quiet" @click="skipUpdate">{{ t('update_skip_version', update.latestVersion) }}</button>
+            <button @click="updateDialog.close()">{{ t('update_close') }}</button>
+            <button v-if="update?.status === 'error'" class="primary" :disabled="checking" @click="checkUpdates(true)">
+                <mcp-icon name="refresh"></mcp-icon>{{ t('update_retry') }}
+            </button>
+            <button v-else-if="update?.status === 'available'" class="primary" @click="openExternalUrl(update.downloadUrl)">
+                {{ t('update_download') }}<mcp-icon name="open"></mcp-icon>
+            </button>
+        </div>
+    </dialog>
     <footer dir="ltr">
         <span><mcp-icon name="code"></mcp-icon>MCP 2025-03-26</span>
         <a href="https://github.com/DaxianLee/cocos-mcp-server/issues" @click.prevent="openExternalUrl($event.currentTarget.href)"><mcp-icon name="issue"></mcp-icon>Issues</a>

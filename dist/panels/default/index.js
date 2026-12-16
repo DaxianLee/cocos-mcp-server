@@ -144,6 +144,48 @@ module.exports = Editor.Panel.define({
                     const panelDir = (0, vue_1.computed)(() => RTL_LOCALES.includes(language.value) ? 'rtl' : 'ltr');
                     const rpc = (method, ...args) => Editor.Message.request('cocos-mcp-server', method, ...args);
                     let closed = false;
+                    const autoCheck = (0, vue_1.ref)(panelI18n.readPreferences().autoCheck !== false);
+                    const checking = (0, vue_1.ref)(false);
+                    const update = (0, vue_1.ref)();
+                    const updateDialog = (0, vue_1.ref)();
+                    const updateSaveFailed = (0, vue_1.ref)(false);
+                    const setAutoCheck = (enabled) => {
+                        autoCheck.value = enabled;
+                        updateSaveFailed.value = !panelI18n.savePreferences({ autoCheck: enabled });
+                    };
+                    const skipUpdate = () => {
+                        var _a, _b;
+                        if (((_a = update.value) === null || _a === void 0 ? void 0 : _a.status) !== 'available')
+                            return;
+                        updateSaveFailed.value = !panelI18n.savePreferences({ skippedVersion: update.value.latestVersion });
+                        (_b = updateDialog.value) === null || _b === void 0 ? void 0 : _b.close();
+                    };
+                    const checkUpdates = async (manual) => {
+                        var _a, _b, _c;
+                        if (checking.value || (!manual && !autoCheck.value))
+                            return;
+                        checking.value = true;
+                        update.value = undefined;
+                        if (manual && !((_a = updateDialog.value) === null || _a === void 0 ? void 0 : _a.open))
+                            (_b = updateDialog.value) === null || _b === void 0 ? void 0 : _b.showModal();
+                        let result;
+                        try {
+                            result = await rpc('check-update', language.value, manual);
+                        }
+                        catch (_d) {
+                            result = { status: 'error' };
+                        }
+                        finally {
+                            checking.value = false;
+                        }
+                        if (closed)
+                            return;
+                        update.value = result;
+                        if (!manual && autoCheck.value && result.status === 'available' &&
+                            panelI18n.readPreferences().skippedVersion !== result.latestVersion) {
+                            (_c = updateDialog.value) === null || _c === void 0 ? void 0 : _c.showModal();
+                        }
+                    };
                     // 响应式数据
                     const activeTab = (0, vue_1.ref)('server');
                     const serverRunning = (0, vue_1.ref)(false);
@@ -217,7 +259,7 @@ module.exports = Editor.Panel.define({
                         }
                     };
                     const serverError = (0, vue_1.ref)('');
-                    const copied = (0, vue_1.ref)('');
+                    const copied = (0, vue_1.ref)(null);
                     let copyTimer;
                     const refreshStatus = async (initial = false) => {
                         try {
@@ -226,7 +268,10 @@ module.exports = Editor.Panel.define({
                             connectedClients.value = state.clients;
                             activePort.value = state.port;
                             portFallback.value = state.portFallback;
-                            httpUrl.value = state.running ? configServerUrl.value : '';
+                            const nextUrl = state.running ? configServerUrl.value : '';
+                            if (nextUrl !== httpUrl.value && copied.value === httpUrl.value)
+                                copied.value = null;
+                            httpUrl.value = nextUrl;
                             serverConnectionError.value = false;
                             if (initial)
                                 settings.value = Object.assign(Object.assign({}, settings.value), state.settings);
@@ -269,11 +314,15 @@ module.exports = Editor.Panel.define({
                         }
                     };
                     const copyText = async (text) => {
+                        if (!text)
+                            return;
                         try {
                             await navigator.clipboard.writeText(text);
+                            if (closed || (text !== email && text !== httpUrl.value))
+                                return;
                             copied.value = text;
                             clearTimeout(copyTimer);
-                            copyTimer = setTimeout(() => { copied.value = ''; }, 1600);
+                            copyTimer = setTimeout(() => { copied.value = null; }, 1600);
                         }
                         catch (error) {
                             serverError.value = error.message;
@@ -487,6 +536,7 @@ module.exports = Editor.Panel.define({
                     };
                     let poll;
                     (0, vue_1.onMounted)(async () => {
+                        void checkUpdates(false);
                         try {
                             await loadToolManagerState();
                             configServerName.value = await rpc('get-default-server-name') || 'cocos-creator';
@@ -509,6 +559,7 @@ module.exports = Editor.Panel.define({
                         clearTimeout(copyTimer);
                     });
                     return {
+                        autoCheck, setAutoCheck, checking, checkUpdates, update, updateDialog, skipUpdate, updateSaveFailed,
                         t, brandIcon, serverArt, studioImages, email, wechatImage, language, localeOptions, panelDir, onLangChange, openExternalUrl, currentPluginVersion,
                         activeTab, switchTab, serverRunning, serverStatus, serverError, changeServer,
                         connectedClients, httpUrl, copyText, copied, isProcessing, settings, settingsChanged,

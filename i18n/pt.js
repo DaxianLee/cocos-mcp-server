@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Verificar atualizações ao abrir o painel",
+    "update_installed": "Versão instalada",
+    "update_failed": "Falha ao verificar atualizações",
+    "update_retry": "Tentar novamente",
+    "update_download": "Abrir página de download",
+    "update_close": "Fechar",
+    "check_for_updates": "Verificar atualizações",
+    "update_checking": "Verificando...",
+    "update_available_title": "Atualização disponível",
+    "update_changelog": "Registro de alterações",
+    "update_changelog_empty": "Nenhuma nota de versão foi fornecida para esta versão.",
+    "update_skip_version": "Pular v{0}",
+    "update_no_update": "Você está usando a versão mais recente",
     "contact_tab": "Fale comigo",
     "contact_title": "Vamos aprender juntos",
     "contact_note": "Leia o código com o WeChat ou envie um e-mail. Conte como você usa IA no Cocos.",

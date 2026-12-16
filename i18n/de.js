@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Beim Öffnen nach Updates suchen",
+    "update_installed": "Installierte Version",
+    "update_failed": "Updateprüfung fehlgeschlagen",
+    "update_retry": "Erneut versuchen",
+    "update_download": "Zur Downloadseite",
+    "update_close": "Schließen",
+    "check_for_updates": "Nach Updates suchen",
+    "update_checking": "Prüfe...",
+    "update_available_title": "Update verfügbar",
+    "update_changelog": "Änderungsprotokoll",
+    "update_changelog_empty": "Für diese Version wurden keine Versionshinweise bereitgestellt.",
+    "update_skip_version": "v{0} überspringen",
+    "update_no_update": "Sie verwenden die neueste Version",
     "contact_tab": "Kontakt",
     "contact_title": "Voneinander lernen",
     "contact_note": "Scanne den Code mit WeChat oder schreib mir eine E-Mail. Wie setzt du KI in Cocos ein?",

@@ -39,16 +39,18 @@ vberAI Cocos MCP подключает ассистента к открытому
 
 Скачайте ZIP для своей системы из [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) или соберите его командой `npm run package`. Все зависимости включены. Для установки не нужны npm и скрипты.
 
-| OS | ZIP · v1.8.4 |
+| OS | ZIP · v1.8.6 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.4-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.4-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.4-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
 
 1. Откройте проект в Dashboard и выберите **Extension → Extension Manager**.
    - **Импорт папки.** Распакуйте ZIP в отдельную папку. Нажмите стрелку рядом с Import в левом верхнем углу, выберите **Import Extension Folder** и укажите папку, в которой непосредственно лежит `package.json`.
    - **Импорт ZIP.** Нажмите Import и выберите исходный архив. В прежнем интерфейсе используйте **Project → +**.
 2. Включите **vberAI · Cocos MCP** в **Installed Extensions**. Перед переустановкой сохраните копию предыдущей версии.
+
+По умолчанию при открытии панели расширение проверяет наличие новой версии на vberAI и запрашивает список изменений на языке панели. Данные аккаунта, идентификатор устройства и содержимое проекта не передаются. На вкладке сервера можно отключить автопроверку или проверить обновления вручную. Страница загрузки открывается только по нажатию. MCP работает без интернета.
 
 Для снимков игры нужен Chrome, Chromium или Edge. Если встроенная версия Node ниже 18, добавьте Node.js 18+ в PATH.
 

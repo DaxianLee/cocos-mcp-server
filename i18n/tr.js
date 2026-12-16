@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Panel açıldığında güncellemeleri denetle",
+    "update_installed": "Yüklü sürüm",
+    "update_failed": "Güncelleme denetimi başarısız",
+    "update_retry": "Yeniden dene",
+    "update_download": "İndirme sayfasını aç",
+    "update_close": "Kapat",
+    "check_for_updates": "Güncellemeleri Denetle",
+    "update_checking": "Denetleniyor...",
+    "update_available_title": "Güncelleme Mevcut",
+    "update_changelog": "Değişiklik Günlüğü",
+    "update_changelog_empty": "Bu sürüm için sürüm notu sağlanmadı.",
+    "update_skip_version": "v{0} sürümünü atla",
+    "update_no_update": "En son sürümü kullanıyorsunuz",
     "contact_tab": "İletişim",
     "contact_title": "Birlikte öğrenelim",
     "contact_note": "WeChat ile kodu tarayın veya bana e-posta gönderin. Cocos’ta yapay zekâyı nasıl kullandığınızı anlatın.",

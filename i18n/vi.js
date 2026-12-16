@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Kiểm tra cập nhật khi mở bảng điều khiển",
+    "update_installed": "Phiên bản hiện tại",
+    "update_failed": "Không thể kiểm tra cập nhật",
+    "update_retry": "Thử lại",
+    "update_download": "Mở trang tải xuống",
+    "update_close": "Đóng",
+    "check_for_updates": "Kiểm tra cập nhật",
+    "update_checking": "Đang kiểm tra...",
+    "update_available_title": "Có bản cập nhật",
+    "update_changelog": "Nhật ký thay đổi",
+    "update_changelog_empty": "Không có ghi chú phát hành cho phiên bản này.",
+    "update_skip_version": "Bỏ qua v{0}",
+    "update_no_update": "Bạn đang sử dụng phiên bản mới nhất",
     "contact_tab": "Liên hệ",
     "contact_title": "Cùng nhau học hỏi",
     "contact_note": "Quét mã bằng WeChat hoặc gửi email cho tôi để chia sẻ cách bạn dùng AI trong Cocos.",

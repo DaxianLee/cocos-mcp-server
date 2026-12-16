@@ -39,16 +39,18 @@ Quer mudar o tema sem reposicionar os botões? Importe um PSD, um layout do Figm
 
 Baixe o ZIP para seu sistema em [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) ou crie-o com `npm run package`. As dependências já estão incluídas. A instalação dispensa npm e scripts.
 
-| OS | ZIP · v1.8.4 |
+| OS | ZIP · v1.8.6 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.4-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.4-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.4-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
 
 1. Abra o projeto no Dashboard e acesse **Extension → Extension Manager**.
    - **Importar a pasta.** Extraia o ZIP em uma pasta separada. No canto superior esquerdo, abra a seta ao lado de Import, escolha **Import Extension Folder** e selecione a pasta que contém `package.json` diretamente.
    - **Importar o ZIP.** Clique em Import e selecione o ZIP original. Em interfaces anteriores, use **Project → +**.
 2. Ative **vberAI · Cocos MCP** em **Installed Extensions**. Faça uma cópia da versão anterior antes de confirmar a reinstalação.
+
+Por padrão, ao abrir o painel, a extensão consulta a vberAI e solicita as notas de uma nova versão no idioma do painel. A extensão não envia informações de conta, ID do dispositivo nem conteúdo do projeto. Na aba Servidor, você pode desativar a verificação automática ou verificar manualmente. A página de download só abre com um clique. O MCP funciona offline.
 
 A captura do jogo requer Chrome, Chromium ou Edge. Se o Node do Creator for anterior à versão 18, inclua Node.js 18+ no PATH.
 

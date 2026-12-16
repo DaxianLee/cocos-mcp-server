@@ -39,16 +39,18 @@ vberAI Cocos MCP 讓 AI 助理讀取場景、建立 UI、管理預製體、編�
 
 從 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) 下載符合系統的 ZIP，或依下方說明執行 `npm run package` 自行打包。套件已包含執行依賴，無須安裝 npm 或執行指令碼。
 
-| OS | ZIP · v1.8.4 |
+| OS | ZIP · v1.8.6 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.4-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.4-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.4-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
 
 1. 在 Dashboard 開啟目標專案，選擇 **擴充功能 → 擴充功能管理員**。
    - **從資料夾安裝**。完整解壓縮到獨立資料夾，點左上角「匯入」旁的箭頭，選擇 **匯入擴充功能資料夾**，再選取直接包含 `package.json` 的目錄。
    - **也可直接匯入 ZIP**。點「匯入」選取原始壓縮檔。舊版介面使用 **專案 → ＋**。
 2. 在 **已安裝的擴充功能** 中啟用 **vberAI · Cocos MCP**。確認重新安裝前請先備份舊版。
+
+預設在開啟面板時向 vberAI 查詢版本，有新版時依面板語言取得更新日誌。外掛不傳送帳號、裝置識別碼或專案內容。在伺服器頁籤可關閉自動檢查或手動檢查更新。下載頁僅在點擊後開啟，離線時仍可使用 MCP 工具。
 
 純畫面截圖需安裝 Chrome、Chromium 或 Edge。若 Creator 內建 Node 低於 18，請在 PATH 中提供 Node.js 18+。
 

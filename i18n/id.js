@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Periksa pembaruan saat panel dibuka",
+    "update_installed": "Versi terpasang",
+    "update_failed": "Gagal memeriksa pembaruan",
+    "update_retry": "Coba lagi",
+    "update_download": "Buka halaman unduhan",
+    "update_close": "Tutup",
+    "check_for_updates": "Periksa Pembaruan",
+    "update_checking": "Memeriksa...",
+    "update_available_title": "Pembaruan Tersedia",
+    "update_changelog": "Catatan Perubahan",
+    "update_changelog_empty": "Tidak ada catatan rilis untuk versi ini.",
+    "update_skip_version": "Lewati v{0}",
+    "update_no_update": "Anda sudah menggunakan versi terbaru",
     "contact_tab": "Hubungi saya",
     "contact_title": "Mari belajar bersama",
     "contact_note": "Pindai kode dengan WeChat atau kirim email. Ceritakan pengalaman Anda menggunakan AI di Cocos.",

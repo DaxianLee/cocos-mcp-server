@@ -39,6 +39,8 @@ for (const platform of ['windows', 'macos', 'linux']) {
         const pkg = JSON.parse(read(files, 'package.json'));
         assert.deepEqual([pkg.name, pkg.version, pkg.editor], [name, version, editor]);
         assert.equal(pkg.homepage, 'https://www.vberai.com/zh-CN/studio');
+        assert.deepEqual(pkg.contributions.messages['check-update'].methods, ['checkUpdate']);
+        assert.ok(files['dist/update-checker.js']);
         assert.ok(read(files, 'static/external-links.js').toString().includes("'" + pkg.homepage + "'"));
         assert.equal(read(files, 'static/template/vue/mcp-server-app.html').toString().split('href="' + pkg.homepage + '"').length, 4);
         assert.ok(!pkg.scripts && !pkg.devDependencies && !pkg.$schema);
@@ -80,6 +82,7 @@ for (const platform of ['windows', 'macos', 'linux']) {
             assert.equal(fromInstall('./package.json').version, version);
             // Resolve real entry points from each installed ZIP, with no source checkout on its path.
             assert.equal(typeof fromInstall('./dist/main.js').methods.openPanel, 'function');
+            assert.equal(typeof fromInstall('./dist/main.js').methods.checkUpdate, 'function');
             assert.equal(typeof fromInstall('vue').createApp, 'function');
             assert.equal(typeof fromInstall('puppeteer-core').launch, 'function');
             const sentinel = join(dir, 'dist', 'main.js');

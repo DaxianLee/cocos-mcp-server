@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "開啟面板時自動檢查更新",
+    "update_installed": "目前版本",
+    "update_failed": "檢查更新失敗",
+    "update_retry": "重試",
+    "update_download": "前往下載頁",
+    "update_close": "關閉",
+    "check_for_updates": "檢查更新",
+    "update_checking": "檢查中...",
+    "update_available_title": "發現新版本",
+    "update_changelog": "更新日誌",
+    "update_changelog_empty": "該版本尚未填寫更新內容。",
+    "update_skip_version": "略過 v{0}",
+    "update_no_update": "目前沒有可用的更新",
     "contact_tab": "聯絡我",
     "contact_title": "聯絡我，互相學習",
     "contact_note": "用微信掃碼加我為好友，聊聊你用 AI 開發遊戲的經驗，或一起解決 Cocos 裡的難題。",

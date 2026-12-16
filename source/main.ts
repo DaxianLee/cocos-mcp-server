@@ -1,4 +1,5 @@
 import { MCPServer } from './mcp-server';
+import { checkForUpdate } from './update-checker';
 import { readSettings, saveSettings, normalizeSettings } from './settings';
 import { MCPServerSettings } from './types';
 import { ToolManager } from './tools/tool-manager';
@@ -73,6 +74,7 @@ export const methods: { [key: string]: (...any: any) => any } = {
     },
 
     startServer,
+    checkUpdate: checkForUpdate,
 
     stopServer() {
         portFallbackNotice = null;

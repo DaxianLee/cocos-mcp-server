@@ -39,16 +39,18 @@ Envie de changer le décor sans déplacer les boutons ? Importez un PSD, une maq
 
 Téléchargez le ZIP de votre système depuis [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) ou créez-le avec `npm run package`. Les dépendances sont incluses. L’installation ne nécessite ni npm ni script.
 
-| OS | ZIP · v1.8.4 |
+| OS | ZIP · v1.8.6 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.4-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.4-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.4-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
 
 1. Ouvrez le projet dans Dashboard, puis choisissez **Extension → Extension Manager**.
    - **Importer un dossier.** Extrayez le ZIP dans un dossier dédié. En haut à gauche, ouvrez la flèche à côté d’Import, choisissez **Import Extension Folder** et sélectionnez le dossier contenant directement `package.json`.
    - **Importer le ZIP.** Cliquez sur Import et sélectionnez le ZIP d’origine. Sur les anciennes interfaces, utilisez **Project → +**.
 2. Activez **vberAI · Cocos MCP** dans **Installed Extensions**. Sauvegardez l’ancienne version avant de confirmer la réinstallation.
+
+Par défaut, à l’ouverture du panneau, l’extension vérifie les mises à jour sur vberAI et demande les notes de version dans la langue du panneau. Elle ne transmet ni compte, ni identifiant d’appareil, ni contenu du projet. L’onglet Serveur permet de désactiver la vérification automatique ou de la lancer manuellement. La page de téléchargement s’ouvre uniquement sur clic. MCP fonctionne hors ligne.
 
 La capture du jeu nécessite Chrome, Chromium ou Edge. Si la version de Node intégrée à Creator est inférieure à 18, ajoutez Node.js 18+ au PATH.
 

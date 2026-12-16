@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "التحقق من التحديثات عند فتح اللوحة",
+    "update_installed": "الإصدار الحالي",
+    "update_failed": "تعذّر التحقق من التحديثات",
+    "update_retry": "إعادة المحاولة",
+    "update_download": "فتح صفحة التنزيل",
+    "update_close": "إغلاق",
+    "check_for_updates": "التحقق من التحديثات",
+    "update_checking": "جارٍ التحقق...",
+    "update_available_title": "تحديث متاح",
+    "update_changelog": "سجل التغييرات",
+    "update_changelog_empty": "لم يتم توفير ملاحظات إصدار لهذه النسخة.",
+    "update_skip_version": "تخطي v{0}",
+    "update_no_update": "أنت تستخدم أحدث إصدار",
     "contact_tab": "تواصل معي",
     "contact_title": "لنتعلم معًا",
     "contact_note": "امسح الرمز عبر WeChat أو راسلني بالبريد الإلكتروني لنتبادل تجارب استخدام الذكاء الاصطناعي في Cocos.",

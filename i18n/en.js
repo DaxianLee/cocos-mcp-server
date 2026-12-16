@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Check for updates when the panel opens",
+    "update_installed": "Installed version",
+    "update_failed": "Update check failed",
+    "update_retry": "Retry",
+    "update_download": "Open download page",
+    "update_close": "Close",
+    "check_for_updates": "Check for Updates",
+    "update_checking": "Checking...",
+    "update_available_title": "Update Available",
+    "update_changelog": "Changelog",
+    "update_changelog_empty": "No release notes were provided for this version.",
+    "update_skip_version": "Skip v{0}",
+    "update_no_update": "No updates available",
     "contact_tab": "Contact me",
     "contact_title": "Let’s learn together",
     "contact_note": "Scan with WeChat or send me an email. I’d love to hear how you use AI in Cocos and what you’re building.",

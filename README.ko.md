@@ -39,16 +39,18 @@ macOS용 Creator 3.8.6에서 두 가지 설치 방법과 도구 16개를 테스�
 
 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) 에서 운영체제에 맞는 ZIP을 받거나 아래의 `npm run package` 명령으로 빌드하세요. 실행에 필요한 패키지가 포함되어 있어 npm이나 설치 스크립트가 필요 없습니다.
 
-| OS | ZIP · v1.8.4 |
+| OS | ZIP · v1.8.6 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.4-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.4-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.4-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
 
 1. Dashboard에서 프로젝트를 열고 **확장 → 확장 관리자**로 이동하세요.
    - **폴더로 설치**하려면 ZIP을 별도 폴더에 풉니다. 왼쪽 위 가져오기 아이콘 옆 화살표에서 **Import Extension Folder**를 선택하고 `package.json` 파일이 바로 보이는 폴더를 지정하세요.
    - **ZIP을 직접 가져오려면** 가져오기 아이콘을 눌러 원본 ZIP을 선택하세요. 이전 화면에서는 **Project → ＋**를 사용하세요.
 2. 설치된 확장 목록에서 **vberAI · Cocos MCP** 를 활성화하세요. 재설치 전에 기존 버전을 백업하세요.
+
+기본적으로 패널을 열 때 vberAI에서 새 버전을 확인하고 새 버전이 있으면 패널 언어로 변경 내역을 요청합니다. 계정, 기기 ID, 프로젝트 내용은 전송하지 않습니다. 서버 탭에서 자동 확인을 끄거나 수동으로 확인할 수 있습니다. 다운로드 페이지는 클릭할 때만 열립니다. MCP 도구는 오프라인에서도 작동합니다.
 
 게임 화면만 캡처하려면 Chrome, Chromium 또는 Edge가 필요합니다. Creator 내장 Node가 18 미만이면 PATH에 Node.js 18+를 추가하세요.
 

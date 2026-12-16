@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "パネルを開くときに更新を確認",
+    "update_installed": "現在のバージョン",
+    "update_failed": "更新を確認できません",
+    "update_retry": "再試行",
+    "update_download": "ダウンロードページを開く",
+    "update_close": "閉じる",
+    "check_for_updates": "アップデートを確認",
+    "update_checking": "確認中...",
+    "update_available_title": "アップデートがあります",
+    "update_changelog": "変更履歴",
+    "update_changelog_empty": "このバージョンのリリースノートはありません。",
+    "update_skip_version": "v{0} をスキップ",
+    "update_no_update": "最新バージョンです",
     "contact_tab": "お問い合わせ",
     "contact_title": "一緒に学びましょう",
     "contact_note": "WeChat で QR コードを読み取るか、メールでご連絡ください。Cocos での AI 活用について情報交換しましょう。",

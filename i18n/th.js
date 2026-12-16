@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "ตรวจหาการอัปเดตเมื่อเปิดแผง",
+    "update_installed": "เวอร์ชันปัจจุบัน",
+    "update_failed": "ตรวจหาการอัปเดตไม่สำเร็จ",
+    "update_retry": "ลองอีกครั้ง",
+    "update_download": "เปิดหน้าดาวน์โหลด",
+    "update_close": "ปิด",
+    "check_for_updates": "ตรวจหาอัปเดต",
+    "update_checking": "กำลังตรวจสอบ...",
+    "update_available_title": "มีอัปเดตใหม่",
+    "update_changelog": "บันทึกการเปลี่ยนแปลง",
+    "update_changelog_empty": "ไม่มีบันทึกการเปลี่ยนแปลงสำหรับเวอร์ชันนี้",
+    "update_skip_version": "ข้าม v{0}",
+    "update_no_update": "คุณกำลังใช้เวอร์ชันล่าสุดอยู่แล้ว",
     "contact_tab": "ติดต่อฉัน",
     "contact_title": "มาเรียนรู้ไปด้วยกัน",
     "contact_note": "สแกนรหัสด้วย WeChat หรือส่งอีเมลมาเล่าประสบการณ์การใช้ AI ใน Cocos ของคุณ",

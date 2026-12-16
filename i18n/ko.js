@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "패널을 열 때 업데이트 확인",
+    "update_installed": "현재 버전",
+    "update_failed": "업데이트 확인 실패",
+    "update_retry": "다시 시도",
+    "update_download": "다운로드 페이지 열기",
+    "update_close": "닫기",
+    "check_for_updates": "업데이트 확인",
+    "update_checking": "확인 중...",
+    "update_available_title": "업데이트 가능",
+    "update_changelog": "변경 사항",
+    "update_changelog_empty": "이 버전에 대한 릴리스 노트가 없습니다.",
+    "update_skip_version": "v{0} 건너뛰기",
+    "update_no_update": "최신 버전입니다",
     "contact_tab": "연락하기",
     "contact_title": "함께 배워요",
     "contact_note": "WeChat으로 QR 코드를 스캔하거나 이메일을 보내 주세요. Cocos에서 AI를 활용하는 방법을 함께 나눠요.",

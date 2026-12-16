@@ -44,16 +44,18 @@ Need a new theme without rebuilding the menu? Bring a PSD, a Figma design or an 
 
 Download the ZIP for your OS from [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) or build it with `npm run package` below. Runtime dependencies are bundled. No npm or installer script is required.
 
-| OS | ZIP · v1.8.4 |
+| OS | ZIP · v1.8.6 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.4-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.4-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.4-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
 
 1. Open your project in Dashboard and choose **Extension → Extension Manager**.
    - **Install from a folder.** Extract the ZIP into its own folder. Open the arrow next to Import in the upper left, choose **Import Extension Folder** and select the folder directly containing `package.json`.
    - **Or import the ZIP.** Click Import and select the original ZIP. Older layouts use **Project → +**.
 2. Check that **vberAI · Cocos MCP** is enabled under **Installed Extensions**. Back up the previous version before confirming a reinstall.
+
+By default, opening the panel checks vberAI for a newer version and fetches release notes in the panel language when one is available. The extension sends no account, device ID or project data. In the Server tab you can turn off automatic checks or check manually. Only a click opens the download page. MCP tools work offline.
 
 Content-only screenshots need Chrome, Chromium or Edge. If Creator embeds Node below 18, also put Node.js 18+ on PATH.
 

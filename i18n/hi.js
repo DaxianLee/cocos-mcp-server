@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "पैनल खोलने पर अपडेट जाँचें",
+    "update_installed": "मौजूदा संस्करण",
+    "update_failed": "अपडेट की जाँच नहीं हो सकी",
+    "update_retry": "फिर कोशिश करें",
+    "update_download": "डाउनलोड पेज खोलें",
+    "update_close": "बंद करें",
+    "check_for_updates": "अपडेट जाँचें",
+    "update_checking": "जाँच हो रही है...",
+    "update_available_title": "अपडेट उपलब्ध",
+    "update_changelog": "परिवर्तन सूची",
+    "update_changelog_empty": "इस संस्करण के लिए कोई रिलीज़ नोट नहीं दिया गया है।",
+    "update_skip_version": "v{0} छोड़ें",
+    "update_no_update": "आप नवीनतम संस्करण का उपयोग कर रहे हैं",
     "contact_tab": "संपर्क करें",
     "contact_title": "आइए साथ सीखें",
     "contact_note": "WeChat से कोड स्कैन करें या मुझे ईमेल करें। बताइए कि आप Cocos में AI का उपयोग कैसे करते हैं।",

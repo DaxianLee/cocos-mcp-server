@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Sprawdzaj aktualizacje przy otwarciu panelu",
+    "update_installed": "Bieżąca wersja",
+    "update_failed": "Błąd sprawdzania aktualizacji",
+    "update_retry": "Spróbuj ponownie",
+    "update_download": "Strona pobierania",
+    "update_close": "Zamknij",
+    "check_for_updates": "Sprawdź aktualizacje",
+    "update_checking": "Sprawdzanie...",
+    "update_available_title": "Dostępna aktualizacja",
+    "update_changelog": "Lista zmian",
+    "update_changelog_empty": "Dla tej wersji nie podano informacji o zmianach.",
+    "update_skip_version": "Pomiń v{0}",
+    "update_no_update": "Używasz najnowszej wersji",
     "contact_tab": "Kontakt",
     "contact_title": "Uczmy się od siebie",
     "contact_note": "Zeskanuj kod w WeChat lub napisz do mnie e-mail. Opowiedz, jak korzystasz z AI w Cocos.",

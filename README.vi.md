@@ -39,16 +39,18 @@ Muốn đổi chủ đề mà vẫn giữ vị trí các nút? Nhập PSD, thi�
 
 Tải ZIP cho hệ điều hành của bạn từ [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) hoặc tạo bằng `npm run package` bên dưới. Gói đã có đủ thư viện chạy, không cần npm hay tập lệnh cài đặt.
 
-| OS | ZIP · v1.8.4 |
+| OS | ZIP · v1.8.6 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.4-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.4-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.4-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
 
 1. Mở dự án trong Dashboard rồi chọn **Extension → Extension Manager**.
    - **Nhập thư mục.** Giải nén ZIP vào một thư mục riêng. Nhấn mũi tên cạnh Import ở góc trên bên trái, chọn **Import Extension Folder** rồi chọn thư mục chứa trực tiếp `package.json`.
    - **Nhập ZIP trực tiếp.** Nhấn Import và chọn ZIP gốc. Với giao diện cũ, dùng **Project → +**.
 2. Bật **vberAI · Cocos MCP** trong **Installed Extensions**. Sao lưu phiên bản cũ trước khi xác nhận cài đặt lại.
+
+Theo mặc định, khi mở bảng điều khiển, tiện ích sẽ kiểm tra phiên bản trên vberAI và yêu cầu nhật ký thay đổi theo ngôn ngữ giao diện nếu có bản mới. Tiện ích không gửi tài khoản, mã thiết bị hay nội dung dự án. Trong thẻ máy chủ, bạn có thể tắt kiểm tra tự động hoặc kiểm tra thủ công. Trang tải xuống chỉ mở khi bạn nhấp vào. MCP vẫn hoạt động ngoại tuyến.
 
 Chụp riêng màn hình trò chơi cần Chrome, Chromium hoặc Edge. Nếu Node trong Creator thấp hơn 18, hãy thêm Node.js 18+ vào PATH.
 

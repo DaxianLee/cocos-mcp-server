@@ -4,6 +4,7 @@ exports.methods = void 0;
 exports.load = load;
 exports.unload = unload;
 const mcp_server_1 = require("./mcp-server");
+const update_checker_1 = require("./update-checker");
 const settings_1 = require("./settings");
 const tool_manager_1 = require("./tools/tool-manager");
 const mcp_config_manager_1 = require("./mcp-config-manager");
@@ -75,6 +76,7 @@ exports.methods = {
         Editor.Panel.open('cocos-mcp-server.tool-manager');
     },
     startServer,
+    checkUpdate: update_checker_1.checkForUpdate,
     stopServer() {
         portFallbackNotice = null;
         mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.stop();

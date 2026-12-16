@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Искать обновления при открытии панели",
+    "update_installed": "Текущая версия",
+    "update_failed": "Сбой проверки обновлений",
+    "update_retry": "Повторить",
+    "update_download": "Перейти к загрузке",
+    "update_close": "Закрыть",
+    "check_for_updates": "Проверить обновления",
+    "update_checking": "Проверка...",
+    "update_available_title": "Доступно обновление",
+    "update_changelog": "Список изменений",
+    "update_changelog_empty": "Для этой версии не указаны примечания к выпуску.",
+    "update_skip_version": "Пропустить v{0}",
+    "update_no_update": "У вас последняя версия",
     "contact_tab": "Связаться",
     "contact_title": "Давайте учиться друг у друга",
     "contact_note": "Отсканируйте код в WeChat или напишите мне по электронной почте. Расскажите, как вы используете ИИ в Cocos.",

@@ -2,7 +2,7 @@
     "$schema": "./@types/schema/package/index.json",
     "package_version": 2,
     "name": "cocos-mcp-server",
-    "version": "1.8.4",
+    "version": "1.8.6",
     "author": "LiDaxian",
     "editor": ">=3.8.0",
     "scripts": {
@@ -10,7 +10,7 @@
         "build:prod": "tsc -p tsconfig.production.json && npm run validate",
         "validate": "node ./scripts/validate-schemas.js",
         "watch": "tsc -w",
-        "test": "node test-offline.mjs && node --test test-cases/open-source.test.mjs test-cases/distribution.test.mjs test-cases/privacy-and-issues.test.mjs && node scripts/tool-reference.js --check",
+        "test": "node test-offline.mjs && node --test test-cases/open-source.test.mjs test-cases/distribution.test.mjs test-cases/privacy-and-issues.test.mjs test-cases/updates.test.mjs && node scripts/tool-reference.js --check",
         "test:online": "node test-tools.mjs",
         "test:regression": "node test-cases/test-regression.mjs",
         "docs:tools": "node scripts/tool-reference.js",
@@ -75,6 +75,11 @@
             }
         ],
         "messages": {
+            "check-update": {
+                "methods": [
+                    "checkUpdate"
+                ]
+            },
             "open-panel": {
                 "methods": [
                     "openPanel"

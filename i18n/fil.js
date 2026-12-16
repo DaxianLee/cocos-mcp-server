@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Tingnan ang mga update pagbukas ng panel",
+    "update_installed": "Kasalukuyang bersyon",
+    "update_failed": "Hindi masuri ang mga update",
+    "update_retry": "Subukan muli",
+    "update_download": "Buksan ang pahina ng pag-download",
+    "update_close": "Isara",
+    "check_for_updates": "Tingnan ang Mga Update",
+    "update_checking": "Sinusuri...",
+    "update_available_title": "May Available na Update",
+    "update_changelog": "Changelog",
+    "update_changelog_empty": "Walang ibinigay na release notes para sa bersyong ito.",
+    "update_skip_version": "Laktawan ang v{0}",
+    "update_no_update": "Ginagamit mo na ang pinakabagong bersyon",
     "contact_tab": "Makipag-ugnayan",
     "contact_title": "Matuto tayo sa isa’t isa",
     "contact_note": "I-scan sa WeChat o mag-email sa akin. Ibahagi kung paano mo ginagamit ang AI sa Cocos.",

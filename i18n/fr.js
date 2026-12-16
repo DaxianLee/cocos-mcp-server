@@ -1,6 +1,19 @@
 "use strict";
 
 module.exports = {
+    "update_auto": "Rechercher les mises à jour à l’ouverture du panneau",
+    "update_installed": "Version installée",
+    "update_failed": "Vérification impossible",
+    "update_retry": "Réessayer",
+    "update_download": "Page de téléchargement",
+    "update_close": "Fermer",
+    "check_for_updates": "Vérifier les mises à jour",
+    "update_checking": "Vérification...",
+    "update_available_title": "Mise à jour disponible",
+    "update_changelog": "Journal des modifications",
+    "update_changelog_empty": "Aucune note de version n'a été fournie pour cette version.",
+    "update_skip_version": "Ignorer v{0}",
+    "update_no_update": "Vous utilisez la dernière version",
     "contact_tab": "Me contacter",
     "contact_title": "Apprenons ensemble",
     "contact_note": "Scannez le code avec WeChat ou écrivez-moi par e-mail pour échanger sur vos projets Cocos avec l’IA.",

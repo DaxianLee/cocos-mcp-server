@@ -24,23 +24,22 @@ function readPreferences() {
         const value = JSON.parse(fs.readFileSync(preferencesPath(), 'utf8'));
         return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     } catch (error) {
-        if (error.code !== 'ENOENT') console.warn('[MCP] Could not read language preferences.', error);
+        if (error.code !== 'ENOENT') console.warn('[MCP] Could not read panel preferences.');
         return {};
     }
 }
-function persistLanguage(language) {
+function savePreferences(changes) {
     let temporary = '';
     try {
         const filename = preferencesPath();
-        const preferences = readPreferences();
-        preferences.language = language;
+        const preferences = { ...readPreferences(), ...changes };
         fs.mkdirSync(path.dirname(filename), { recursive: true });
         temporary = filename + '.' + process.pid + '.tmp';
         fs.writeFileSync(temporary, JSON.stringify(preferences, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
         fs.renameSync(temporary, filename);
         return true;
-    } catch (error) {
-        console.warn('[MCP] Language selection could not be saved.', error);
+    } catch {
+        console.warn('[MCP] Could not save panel preferences.');
         return false;
     } finally {
         if (temporary) {
@@ -55,7 +54,7 @@ function getLanguage(fallback) {
     try {
         const legacy = localStorage.getItem(key);
         if (isLanguage(legacy)) {
-            persistLanguage(legacy);
+            savePreferences({ language: legacy });
             return legacy;
         }
     } catch (_) { /* Web storage is optional, not the persistence backend. */ }
@@ -64,7 +63,7 @@ function getLanguage(fallback) {
 function setLanguage(language) {
     if (!isLanguage(language)) return false;
     // Synchronous atomic save completes before a user can close the panel/editor.
-    const saved = persistLanguage(language);
+    const saved = savePreferences({ language });
     try { localStorage.setItem(key, language); } catch (_) { /* Disk storage does not depend on web storage. */ }
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(eventName, { detail: language }));
     return saved;
@@ -80,4 +79,4 @@ function translate(language, name, ...args) {
     args.forEach((value, index) => { text = text.split('{' + index + '}').join(String(value)); });
     return text;
 }
-module.exports = { messages, configureStorage, getLanguage, setLanguage, subscribe, translate };
+module.exports = { messages, configureStorage, getLanguage, setLanguage, subscribe, translate, readPreferences, savePreferences };

@@ -3,6 +3,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { McpIcon } from './icons';
+import type { UpdateResult } from '../../update-checker';
 import * as os from 'os';
 import { createApp, App, defineComponent, ref, computed, onMounted, onUnmounted, watch } from 'vue';
 
@@ -130,6 +131,41 @@ module.exports = Editor.Panel.define({
                         Editor.Message.request('cocos-mcp-server', method, ...args);
                     let closed = false;
 
+                    const autoCheck = ref(panelI18n.readPreferences().autoCheck !== false);
+                    const checking = ref(false);
+                    const update = ref<UpdateResult>();
+                    const updateDialog = ref<HTMLDialogElement>();
+                    const updateSaveFailed = ref(false);
+                    const setAutoCheck = (enabled: boolean) => {
+                        autoCheck.value = enabled;
+                        updateSaveFailed.value = !panelI18n.savePreferences({ autoCheck: enabled });
+                    };
+                    const skipUpdate = () => {
+                        if (update.value?.status !== 'available') return;
+                        updateSaveFailed.value = !panelI18n.savePreferences({ skippedVersion: update.value.latestVersion });
+                        updateDialog.value?.close();
+                    };
+                    const checkUpdates = async (manual: boolean) => {
+                        if (checking.value || (!manual && !autoCheck.value)) return;
+                        checking.value = true;
+                        update.value = undefined;
+                        if (manual && !updateDialog.value?.open) updateDialog.value?.showModal();
+                        let result: UpdateResult;
+                        try {
+                            result = await rpc('check-update', language.value, manual);
+                        } catch {
+                            result = { status: 'error' };
+                        } finally {
+                            checking.value = false;
+                        }
+                        if (closed) return;
+                        update.value = result;
+                        if (!manual && autoCheck.value && result.status === 'available' &&
+                            panelI18n.readPreferences().skippedVersion !== result.latestVersion) {
+                            updateDialog.value?.showModal();
+                        }
+                    };
+
                     // 响应式数据
                     const activeTab = ref('server');
                     const serverRunning = ref(false);
@@ -208,7 +244,7 @@ module.exports = Editor.Panel.define({
                     };
 
                     const serverError = ref('');
-                    const copied = ref('');
+                    const copied = ref<string | null>(null);
                     let copyTimer: ReturnType<typeof setTimeout>;
                     const refreshStatus = async (initial = false) => {
                         try {
@@ -217,7 +253,9 @@ module.exports = Editor.Panel.define({
                             connectedClients.value = state.clients;
                             activePort.value = state.port;
                             portFallback.value = state.portFallback;
-                            httpUrl.value = state.running ? configServerUrl.value : '';
+                            const nextUrl = state.running ? configServerUrl.value : '';
+                            if (nextUrl !== httpUrl.value && copied.value === httpUrl.value) copied.value = null;
+                            httpUrl.value = nextUrl;
                             serverConnectionError.value = false;
                             if (initial) settings.value = { ...settings.value, ...state.settings };
                         } catch {
@@ -253,11 +291,13 @@ module.exports = Editor.Panel.define({
                         }
                     };
                     const copyText = async (text: string) => {
+                        if (!text) return;
                         try {
                             await navigator.clipboard.writeText(text);
+                            if (closed || (text !== email && text !== httpUrl.value)) return;
                             copied.value = text;
                             clearTimeout(copyTimer);
-                            copyTimer = setTimeout(() => { copied.value = ''; }, 1600);
+                            copyTimer = setTimeout(() => { copied.value = null; }, 1600);
                         } catch (error: any) { serverError.value = error.message; }
                     };
 
@@ -462,6 +502,7 @@ module.exports = Editor.Panel.define({
                     };
                     let poll: ReturnType<typeof setInterval>;
                     onMounted(async () => {
+                        void checkUpdates(false);
                         try {
                             await loadToolManagerState();
                             configServerName.value = await rpc('get-default-server-name') || 'cocos-creator';
@@ -481,6 +522,7 @@ module.exports = Editor.Panel.define({
                         clearTimeout(copyTimer);
                     });
                     return {
+                        autoCheck, setAutoCheck, checking, checkUpdates, update, updateDialog, skipUpdate, updateSaveFailed,
                         t, brandIcon, serverArt, studioImages, email, wechatImage, language, localeOptions, panelDir, onLangChange, openExternalUrl, currentPluginVersion,
                         activeTab, switchTab, serverRunning, serverStatus, serverError, changeServer,
                         connectedClients, httpUrl, copyText, copied, isProcessing, settings, settingsChanged,
