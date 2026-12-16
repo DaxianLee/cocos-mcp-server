@@ -16,6 +16,14 @@ Sous macOS, nous avons testé les deux modes d’importation et les 16 outils da
 
 [Catalogue des outils](docs/tools.md) · [vberAI Studio](https://www.vberai.com/zh-CN/studio) · [GitHub Issues](https://github.com/DaxianLee/cocos-mcp-server/issues)
 
+## Autres extensions MCP de vberAI
+
+| Dépôt GitHub | Version du moteur | Installation |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | Fermez Creator, copiez le dossier décompressé `cocos2x-mcp-server` dans le dossier `packages/` du projet, puis rouvrez le projet. |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | Dans **Package Manager → +**, choisissez **Add / Install package from tarball**, puis sélectionnez le fichier `.tgz` sans le décompresser. |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | Copiez `addons/godot_mcp` au même emplacement dans le projet, puis activez l’extension dans **Paramètres du projet → Extensions**. |
+
 ## vberAI Studio · Un même salon, deux univers
 
 Envie de changer le décor sans déplacer les boutons ? Importez un PSD, une maquette Figma ou un prefab Cocos dans **vberAI Studio**. Redessinez le fond, les icônes et les boutons avec l’IA.

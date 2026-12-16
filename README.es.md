@@ -16,6 +16,14 @@ En macOS probamos ambas formas de importación y las 16 herramientas en Creator 
 
 [Catálogo de herramientas](docs/tools.md) · [vberAI Studio](https://www.vberai.com/zh-CN/studio) · [GitHub Issues](https://github.com/DaxianLee/cocos-mcp-server/issues)
 
+## Otros plugins MCP de vberAI
+
+| Repositorio de GitHub | Versión del motor | Instalación |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | Cierra Creator, copia la carpeta descomprimida `cocos2x-mcp-server` en `packages/` dentro del proyecto y vuelve a abrirlo. |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | En **Package Manager → +**, elige **Add / Install package from tarball** y selecciona el archivo `.tgz` sin descomprimirlo. |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | Copia `addons/godot_mcp` en la misma ruta del proyecto y activa el complemento en **Ajustes del proyecto → Plugins**. |
+
 ## vberAI Studio · Un vestíbulo, dos mundos
 
 ¿Quieres cambiar de tema sin volver a colocar los botones? Importa un PSD, un diseño de Figma o un prefab de Cocos en **vberAI Studio** y usa la IA para redibujar el fondo, los iconos y los botones.

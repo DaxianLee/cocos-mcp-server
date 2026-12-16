@@ -19,6 +19,14 @@ On macOS we tested both import paths and all 16 tools in Creator 3.8.6. We check
 > [!TIP]
 > **All tools run locally.** Start the MCP server directly after installation. Select **Open vberAI** in the top right of the panel to visit [vberAI Studio](https://www.vberai.com/zh-CN/studio) in your default browser.
 
+## Other vberAI MCP plugins
+
+| GitHub repository | Engine version | Installation |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | Close Creator. Copy `cocos2x-mcp-server` from the extracted package into the project’s `packages/` folder, then reopen the project. |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | In **Package Manager → +**, choose **Add / Install package from tarball** and select the `.tgz` file without extracting it. |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | Copy `addons/godot_mcp` to the same path in your project and enable it under **Project Settings → Plugins**. |
+
 ## vberAI Studio · One lobby, two worlds
 
 Need a new theme without rebuilding the menu? Bring a PSD, a Figma design or an existing Cocos prefab into **vberAI Studio**. Redraw the backdrop, icons and buttons with AI. The same room controls work as the visual anchor for both designs below.

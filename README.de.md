@@ -16,6 +16,14 @@ Unter macOS wurden beide Importwege und alle 16 Werkzeuge in Creator 3.8.6 getes
 
 [Werkzeugkatalog](docs/tools.md) · [vberAI Studio](https://www.vberai.com/zh-CN/studio) · [GitHub Issues](https://github.com/DaxianLee/cocos-mcp-server/issues)
 
+## Weitere MCP-Plugins von vberAI
+
+| GitHub-Repository | Engine-Version | Installation |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | Schließe Creator, kopiere den entpackten Ordner `cocos2x-mcp-server` nach `packages/` im Projekt und öffne das Projekt erneut. |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | Wähle unter **Package Manager → +** die Option **Add / Install package from tarball** und öffne die `.tgz`-Datei, ohne sie zu entpacken. |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | Kopiere `addons/godot_mcp` an denselben Pfad im Projekt und aktiviere das Plugin unter **Projekteinstellungen → Plugins**. |
+
 ## vberAI Studio · Eine Lobby, zwei Welten
 
 Ein neues Thema mit derselben Anordnung der Schaltflächen? Importiere eine PSD-Datei, einen Figma-Entwurf oder ein Cocos-Prefab in **vberAI Studio**. Gestalte Hintergrund, Symbole und Schaltflächen mit KI neu.

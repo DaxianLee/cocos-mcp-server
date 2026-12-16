@@ -19,6 +19,14 @@
 > [!TIP]
 > **所有工具均可离线运行。** 安装后直接启动本地 MCP 服务。点击面板右上角的「打开 vberAI」，即可在系统浏览器中访问 [vberAI Studio](https://www.vberai.com/zh-CN/studio)。
 
+## 其他 vberAI MCP 插件
+
+| GitHub 仓库 | 引擎版本 | 安装方式 |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | 关闭 Creator，将安装包中的 `cocos2x-mcp-server` 文件夹复制到项目的 `packages/`，再重新打开项目。 |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | 在 **Package Manager → +** 中选择 **Add / Install package from tarball**，直接选取 `.tgz` 文件，无需解压。 |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | 将 `addons/godot_mcp` 复制到项目中的同名路径，在 **项目设置 → 插件** 中启用。 |
+
 ## vberAI Studio · 同一个大厅，从古埃及到热带海岛
 
 想给游戏换个主题，又不想把大厅的按钮重新摆一遍？在 **vberAI Studio** 导入 PSD、Figma 设计稿或已有的 Cocos 预制体，用 AI 重绘背景、图标和按钮。对比下图，两版大厅保留了相同的主要入口，画风却完全不同。

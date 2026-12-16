@@ -16,6 +16,14 @@ vberAI Cocos MCP 讓 AI 助理讀取場景、建立 UI、管理預製體、編�
 
 [完整工具表](docs/tools.md) · [vberAI Studio](https://www.vberai.com/zh-CN/studio) · [GitHub Issues](https://github.com/DaxianLee/cocos-mcp-server/issues)
 
+## 其他 vberAI MCP 外掛程式
+
+| GitHub 儲存庫 | 引擎版本 | 安裝方式 |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | 關閉 Creator，將安裝包中的 `cocos2x-mcp-server` 資料夾複製到專案的 `packages/`，再重新開啟專案。 |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | 在 **Package Manager → +** 選擇 **Add / Install package from tarball**，直接選取 `.tgz` 檔案，無須解壓縮。 |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | 將 `addons/godot_mcp` 複製到專案中的相同路徑，在 **專案設定 → 外掛程式** 中啟用。 |
+
 ## vberAI Studio · 同一座遊戲大廳，從古埃及到熱帶海島
 
 想換主題又不想重排按鈕？將 PSD、Figma 設計稿或現有的 Cocos 預製體匯入 **vberAI Studio**，用 AI 重繪背景、圖示與按鈕。下方兩版保留相同的主要入口，呈現不同美術風格。

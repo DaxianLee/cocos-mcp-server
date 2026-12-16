@@ -16,6 +16,14 @@ vberAI Cocos MCP подключает ассистента к открытому
 
 [Каталог инструментов](docs/tools.md) · [vberAI Studio](https://www.vberai.com/zh-CN/studio) · [GitHub Issues](https://github.com/DaxianLee/cocos-mcp-server/issues)
 
+## Другие плагины MCP от vberAI
+
+| Репозиторий GitHub | Версия движка | Установка |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | Закройте Creator, скопируйте распакованную папку `cocos2x-mcp-server` в каталог `packages/` проекта и снова откройте проект. |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | В меню **Package Manager → +** выберите **Add / Install package from tarball** и укажите файл `.tgz`, не распаковывая его. |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | Скопируйте `addons/godot_mcp` по тому же пути в проекте и включите плагин в разделе **Настройки проекта → Плагины**. |
+
 ## vberAI Studio · Одно лобби, два мира
 
 Хотите сменить стиль, сохранив расположение кнопок? Импортируйте PSD, макет Figma или префаб Cocos в **vberAI Studio**. Перерисуйте фон, значки и кнопки с помощью ИИ.

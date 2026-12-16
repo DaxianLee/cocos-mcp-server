@@ -16,6 +16,14 @@ macOS용 Creator 3.8.6에서 두 가지 설치 방법과 도구 16개를 테스�
 
 [도구 목록](docs/tools.md) · [vberAI Studio](https://www.vberai.com/zh-CN/studio) · [GitHub Issues](https://github.com/DaxianLee/cocos-mcp-server/issues)
 
+## 다른 vberAI MCP 플러그인
+
+| GitHub 저장소 | 엔진 버전 | 설치 방법 |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | Creator를 닫고 압축을 푼 `cocos2x-mcp-server` 폴더를 프로젝트의 `packages/`에 복사한 다음 프로젝트를 다시 엽니다. |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | **Package Manager**에서 **+** 버튼을 누르고 **Add / Install package from tarball**을 선택한 다음 `.tgz` 파일을 압축 해제 없이 지정합니다. |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | `addons/godot_mcp`를 프로젝트의 같은 경로에 복사한 뒤 **프로젝트 설정 → 플러그인**에서 활성화합니다. |
+
 ## vberAI Studio · 같은 로비를 고대 이집트에서 열대 섬으로
 
 버튼 배치는 그대로 두고 테마를 바꿔 보세요. PSD, Figma 디자인 또는 기존 Cocos 프리팹을 **vberAI Studio**로 가져와 AI로 배경과 아이콘, 버튼을 다시 그릴 수 있습니다.

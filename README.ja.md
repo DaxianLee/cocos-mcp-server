@@ -16,6 +16,14 @@ macOS の Creator 3.8.6 で両方の導入方法と 16 ツールを実機確認�
 
 [ツール一覧](docs/tools.md) · [vberAI Studio](https://www.vberai.com/zh-CN/studio) · [GitHub Issues](https://github.com/DaxianLee/cocos-mcp-server/issues)
 
+## その他の vberAI MCP プラグイン
+
+| GitHub リポジトリ | エンジンのバージョン | インストール方法 |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | Creator を閉じ、展開した `cocos2x-mcp-server` フォルダーをプロジェクトの `packages/` にコピーして、プロジェクトを開き直します。 |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | **Package Manager → +** で **Add / Install package from tarball** を選び、`.tgz` ファイルを展開せずに指定します。 |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | `addons/godot_mcp` をプロジェクト内の同じパスにコピーし、**プロジェクト設定 → プラグイン** で有効にします。 |
+
 ## vberAI Studio · 同じロビーを古代エジプトから南の島へ
 
 ボタンの配置を保ったままテーマを変えたいときは、PSD、Figma のデザイン、既存の Cocos プレハブを **vberAI Studio** に取り込み、AI で背景やアイコン、ボタンを描き替えられます。

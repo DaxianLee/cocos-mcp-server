@@ -16,6 +16,14 @@ Trên macOS, chúng tôi đã kiểm tra cả hai cách nhập và 16 công cụ
 
 [Danh mục công cụ](docs/tools.md) · [vberAI Studio](https://www.vberai.com/zh-CN/studio) · [GitHub Issues](https://github.com/DaxianLee/cocos-mcp-server/issues)
 
+## Các plugin MCP khác của vberAI
+
+| Kho mã GitHub | Phiên bản engine | Cách cài đặt |
+| --- | --- | --- |
+| [Cocos Creator 2.x ↗](https://github.com/DaxianLee/cocos2x-mcp-server) | 2.4.x | Đóng Creator, sao chép thư mục `cocos2x-mcp-server` đã giải nén vào `packages/` của dự án rồi mở lại dự án. |
+| [Unity ↗](https://github.com/DaxianLee/unity-mcp-server) | 2022.3 LTS / Unity 6 | Trong **Package Manager → +**, chọn **Add / Install package from tarball** rồi chọn tệp `.tgz` mà không giải nén. |
+| [Godot ↗](https://github.com/DaxianLee/godot-mcp) | 4.5+ | Sao chép `addons/godot_mcp` vào cùng đường dẫn trong dự án rồi bật plugin trong **Thiết lập dự án → Plugin**. |
+
 ## vberAI Studio · Một sảnh game, hai thế giới
 
 Muốn đổi chủ đề mà vẫn giữ vị trí các nút? Nhập PSD, thiết kế Figma hoặc prefab Cocos vào **vberAI Studio** rồi dùng AI vẽ lại nền, biểu tượng và nút.
