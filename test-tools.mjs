@@ -19,12 +19,13 @@
  *  14. 清理
  *
  * 运行: node test-tools.mjs
- * 环境变量: MCP_PORT=3000 (默认)
+ * 环境变量: MCP_PORT=3000 (默认)，MCP_EXPECTED_PROJECT 可指定测试工程名或绝对路径
  */
 
 import http from 'http';
 
 const PORT = process.env.MCP_PORT || 3000;
+const expectedProject = process.env.MCP_EXPECTED_PROJECT;
 const MCP = `http://127.0.0.1:${PORT}/mcp`;
 let PASS = 0, FAIL = 0, SKIP = 0, TOTAL = 0;
 
@@ -41,7 +42,7 @@ function callMcp(tool, args, timeout = 30000) {
     return new Promise((resolve, reject) => {
         const body = JSON.stringify({
             jsonrpc: '2.0', id: Date.now(), method: 'tools/call',
-            params: { name: tool, arguments: args }
+            params: { name: tool, arguments: expectedProject ? { ...args, expectedProject } : args }
         });
         const req = http.request(MCP, {
             method: 'POST',
@@ -82,7 +83,7 @@ const cleanupUuids = [];
 // ============================================================
 try {
     const info = await callMcp('cocos_editor', { action: 'project_info' });
-    assert(info.success, 'MCP connectivity');
+    if (!assert(info.success, 'MCP connectivity', info.error)) process.exit(1);
     console.log(`  Connected to: ${info.data?.name || 'unknown'} (port ${PORT})`);
 } catch (e) {
     console.error(`\u274C Cannot connect to MCP at ${MCP}`);
@@ -427,11 +428,11 @@ for (const uuid of cleanupUuids) {
 }
 console.log(`  Cleaned ${cleaned}/${cleanupUuids.length} nodes${cleanFailed > 0 ? ` (${cleanFailed} failed)` : ''}`);
 
-// Save scene after cleanup
-try {
-    await callMcp('cocos_scene', { action: 'save' });
-    console.log('  Scene saved');
-} catch {}
+// Do not persist a failed cleanup or report success after a cancelled save.
+if (assert(cleanFailed === 0, 'all test nodes removed')) {
+    const saved = await safeCall('cocos_scene', { action: 'save' });
+    if (assert(saved.success, 'scene saved after cleanup', saved.error)) console.log('  Scene saved');
+}
 
 // ============================================================
 // Summary

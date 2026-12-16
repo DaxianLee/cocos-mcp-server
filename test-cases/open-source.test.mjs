@@ -137,36 +137,65 @@ test('startup preserves old settings, exposes the public catalogue offline and e
     assert.equal(JSON.parse(readFileSync(file('tool-manager.json'))).configurations[0].name, 'My tools');
 });
 
-test('port resync preserves unrelated settings and leaves invalid client files untouched', t => {
+test('only owned, unchanged project entries can be moved or removed', t => {
     const dir = mkdtempSync(join(tmpdir(), 'cocos-mcp-config-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const originalEditor = global.Editor;
+    global.Editor = { Project: { path: join(dir, 'one', 'game') } };
+    t.after(() => {
+        if (originalEditor === undefined) delete global.Editor;
+        else global.Editor = originalEditor;
+        rmSync(dir, { recursive: true, force: true });
+    });
+    t.mock.method(require('node:os'), 'homedir', () => dir);
     const clients = require('../dist/mcp-client-configs');
     const { MCPConfigManager: manager } = require('../dist/mcp-config-manager');
     const file = type => join(dir, type === 'codex-cli' ? 'config.toml' : type + '.json');
     t.mock.method(clients, 'getConfigFilePath', file);
-    const original = JSON.stringify({ mcpServers: {
-        'cocos-test': { url: 'http://127.0.0.1:3456/mcp', custom: true },
-        'cocos-creator': { url: 'http://127.0.0.1:4444/mcp' }
-    } });
-    writeFileSync(file('cursor'), original);
-    writeFileSync(file('codex-cli'), 'model = "local"\n[mcp_servers.cocos-test]\nurl = "http://localhost:3456/mcp"\n');
+    const projectA = Editor.Project.path;
+    const name = manager.projectServerName(projectA);
+    const first = manager.generateCocosServerConfig(3456, name);
+    const next = manager.generateCocosServerConfig(3457, name);
+    const legacy = { url: first.serverUrl };
+    const custom = { command: 'unrelated', args: ['sample'] };
+    writeFileSync(file('cursor'), JSON.stringify({ mcpServers: { 'cocos-creator': legacy, manual: custom } }));
+    writeFileSync(file('codex-cli'), 'model = "local"\n');
     writeFileSync(file('windsurf'), '{invalid');
-    writeFileSync(file('trae'), '{"mcpServers":{"cocos-test":{"url":"http://example.org:3456/mcp"}}}');
+    writeFileSync(file('trae'), JSON.stringify({ mcpServers: { [name]: { url: 'http://example.org:3456/mcp' } } }));
     assert.throws(() => manager.readConfig('windsurf'));
-    const config = manager.generateCocosServerConfig(3457, 'cocos-test');
-    const results = manager.resyncAllClients(config, 3456);
+    assert.equal(manager.defaultServerName(projectA), name);
+    assert.equal(manager.addServer('cursor', first).success, true);
+    assert.equal(manager.addServer('codex-cli', first).success, true);
+    assert.equal(manager.removeServer('cursor', 'manual').success, false);
+    assert.equal(manager.removeServer('cursor', 'cocos-creator').success, false);
+    assert.equal(manager.removeFromAllClients('manual', ['cursor']).size, 0);
+    assert.equal(manager.getConfigStatus('manual').find(c => c.clientType === 'cursor').conflict, true);
+    Editor.Project.path = join(dir, 'two', 'game');
+    assert.notEqual(manager.projectServerName(Editor.Project.path), name);
+    assert.equal(manager.removeServer('cursor', name).success, false);
+    assert.equal(manager.resyncAllClients(next, 3456).has('cursor'), false);
+    assert.equal(manager.readConfig('cursor').mcpServers[name].url, first.serverUrl);
+    Editor.Project.path = projectA;
+    const results = manager.resyncAllClients(next, 3456);
     assert.ok(results.get('cursor').success);
-    assert.deepEqual(readdirSync(dir).sort(), ['config.toml', 'cursor.json', 'trae.json', 'windsurf.json']);
-    const cursor = manager.readConfig('cursor').mcpServers;
-    assert.deepEqual(cursor['cocos-test'], { url: config.serverUrl, custom: true });
-    assert.equal(cursor['cocos-creator'].url, 'http://127.0.0.1:4444/mcp');
+    assert.ok(results.get('codex-cli').success);
+    const cursor = manager.readConfig('cursor');
+    assert.deepEqual(cursor.mcpServers[name], { url: next.serverUrl });
+    assert.deepEqual(cursor.mcpServers['cocos-creator'], legacy);
+    assert.deepEqual(cursor.mcpServers.manual, custom);
     const codex = manager.readConfig('codex-cli');
-    assert.equal(codex.mcp_servers['cocos-test'].url, config.serverUrl);
+    assert.equal(codex.mcp_servers[name].url, next.serverUrl);
     assert.equal(codex.model, 'local');
     assert.equal(results.get('windsurf').success, false);
     assert.equal(readFileSync(file('windsurf'), 'utf8'), '{invalid');
     assert.equal(results.has('trae'), false);
     assert.equal(existsSync(file('vscode')), false);
+    cursor.mcpServers[name].custom = true;
+    writeFileSync(file('cursor'), JSON.stringify(cursor));
+    assert.equal(manager.removeServer('cursor', name).success, false);
+    assert.equal(manager.resyncAllClients(first, 3457).has('cursor'), false);
+    assert.equal(manager.removeFromAllClients(name, ['cursor']).size, 0);
+    assert.equal(manager.removeFromAllClients(name, ['cursor', 'codex-cli']).get('codex-cli').success, true);
+    assert.equal(manager.readConfig('cursor').mcpServers[name].custom, true);
 });
 
 test('client snippets contain only the selected server endpoint', () => {
@@ -283,4 +312,37 @@ test('the Spine socket array retains typed elements and verifies the saved targe
     assert.equal((await add()).success, false);
     assert.equal((await spine.execute({ action: 'remove_socket', node, path })).success, true);
     assert.deepEqual(sockets.value, []);
+});
+
+test('session activity keeps the SSE stream open, idle sessions still expire', async t => {
+    const { MCPServer } = require('../dist/mcp-server');
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-session-'));
+    const previous = global.Editor;
+    global.Editor = { Project: { path: dir }, App: { path: dir, version: '3.8.6' } };
+    const server = new MCPServer({ port: 0, autoStart: false, maxConnections: 2, allowLanAccess: false });
+    const original = global.setInterval;
+    let cleanup;
+    t.mock.method(global, 'setInterval', (fn, delay, ...args) => {
+        if (delay === 60000) cleanup = fn;
+        return original(fn, delay, ...args);
+    });
+    t.after(() => {
+        server.stop();
+        if (previous === undefined) delete global.Editor;
+        else global.Editor = previous;
+        rmSync(dir, { recursive: true, force: true });
+    });
+    await server.start();
+    const endpoint = 'http://127.0.0.1:' + server.httpServer.address().port + '/mcp';
+    const headers = { 'Mcp-Session-Id': 'active' };
+    const stream = await fetch(endpoint, { headers });
+    const idle = await fetch(endpoint, { headers: { 'Mcp-Session-Id': 'idle' } });
+    for (const client of server.getClients()) client.lastActivity = new Date(Date.now() - 360000);
+    const ping = await fetch(endpoint, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'ping', id: 1 }) });
+    assert.equal((await ping.json()).id, 1);
+    cleanup();
+    assert.deepEqual(server.getClients().map(c => c.id), ['active']);
+    await stream.body.cancel();
+    await idle.body.cancel();
 });

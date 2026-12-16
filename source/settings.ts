@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { MCPServerSettings, ToolManagerSettings, ToolConfiguration } from './types';
+import { MCPServerSettings, ToolManagerSettings, ToolConfiguration, ToolConfig } from './types';
 
 const DEFAULT_SETTINGS: MCPServerSettings = {
     port: 3000,
@@ -70,48 +70,71 @@ export function saveSettings(settings: MCPServerSettings): void {
     }
 }
 
-// 工具管理器设置相关函数
-export function readToolManagerSettings(): ToolManagerSettings {
-    try {
-        ensureSettingsDir();
-        const settingsFile = getToolManagerSettingsPath();
-        if (fs.existsSync(settingsFile)) {
-            const content = fs.readFileSync(settingsFile, 'utf8');
-            return { ...DEFAULT_TOOL_MANAGER_SETTINGS, ...JSON.parse(content) };
-        }
-    } catch (e) {
-        console.error('Failed to read tool manager settings:', e);
-    }
-    return { ...DEFAULT_TOOL_MANAGER_SETTINGS, configurations: [] };
+function nonempty(value: unknown): value is string {
+    return typeof value === 'string' && value.trim().length > 0;
 }
 
-export function saveToolManagerSettings(settings: ToolManagerSettings): void {
+// Validate each row and project onto the public schema. Keep legacy categories for migration.
+export function toolProfile(value: unknown): ToolConfiguration {
+    const input = value as Partial<ToolConfiguration> | null;
+    if (!input || !nonempty(input.id) || !nonempty(input.name) || !Array.isArray(input.tools) ||
+        !input.tools.length || (input.description !== undefined && typeof input.description !== 'string')) {
+        throw new Error('Invalid tool profile');
+    }
+    const seen = new Set<string>();
+    const tools = input.tools.map((item): ToolConfig => {
+        if (!item || !nonempty(item.category) || !nonempty(item.name) || typeof item.enabled !== 'boolean') {
+            throw new Error('Invalid tool entry');
+        }
+        const key = JSON.stringify([item.category, item.name]);
+        if (seen.has(key)) throw new Error('Duplicate tool entry');
+        seen.add(key);
+        return { category: item.category, name: item.name, enabled: item.enabled,
+            description: typeof item.description === 'string' ? item.description : '' };
+    });
+    const date = (v?: string) => v && typeof v === 'string' && Number.isFinite(Date.parse(v))
+        ? new Date(v).toISOString() : new Date().toISOString();
+    return { id: input.id, name: input.name, description: input.description, tools,
+        createdAt: date(input.createdAt), updatedAt: date(input.updatedAt) };
+}
+
+export function readToolManagerSettings(): ToolManagerSettings {
+    const file = getToolManagerSettingsPath();
+    if (!fs.existsSync(file)) return { ...DEFAULT_TOOL_MANAGER_SETTINGS, configurations: [] };
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!Array.isArray(data?.configurations) || !data.configurations.length) throw new Error('Missing tool profiles');
+    const configurations: ToolConfiguration[] = data.configurations.map(toolProfile);
+    const ids = new Set(configurations.map(c => c.id));
+    if (ids.size !== configurations.length || !ids.has(data.currentConfigId)) throw new Error('Invalid selection');
+    const maxConfigSlots = Number.isSafeInteger(data.maxConfigSlots) && data.maxConfigSlots > 0
+        ? data.maxConfigSlots : DEFAULT_TOOL_MANAGER_SETTINGS.maxConfigSlots;
+    return { configurations, currentConfigId: data.currentConfigId, maxConfigSlots };
+}
+
+export function saveToolManagerSettings(settings: ToolManagerSettings, preserveOriginal = false): void {
+    ensureSettingsDir();
+    const file = getToolManagerSettingsPath();
+    const temp = fs.mkdtempSync(path.join(path.dirname(file), '.tool-manager-'));
+    const pending = path.join(temp, 'profiles');
     try {
-        ensureSettingsDir();
-        const settingsFile = getToolManagerSettingsPath();
-        fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
-    } catch (e) {
-        console.error('Failed to save tool manager settings:', e);
-        throw e;
+        fs.writeFileSync(pending, JSON.stringify(settings, null, 2), { mode: 0o600, flag: 'wx' });
+        if (preserveOriginal && fs.existsSync(file)) {
+            const backup = file + '.' + Date.now() + '.bak';
+            fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
+            fs.chmodSync(backup, 0o600);
+        }
+        fs.renameSync(pending, file);
+    } finally {
+        fs.rmSync(temp, { recursive: true, force: true });
     }
 }
 
 export function exportToolConfiguration(config: ToolConfiguration): string {
-    return JSON.stringify(config, null, 2);
+    return JSON.stringify(toolProfile(config), null, 2);
 }
 
 export function importToolConfiguration(configJson: string): ToolConfiguration {
-    try {
-        const config = JSON.parse(configJson);
-        // 验证配置格式
-        if (!config.id || !config.name || !Array.isArray(config.tools)) {
-            throw new Error('Invalid configuration format');
-        }
-        return config;
-    } catch (e) {
-        console.error('Failed to parse tool configuration:', e);
-        throw new Error('Invalid JSON format or configuration structure');
-    }
+    return toolProfile(JSON.parse(configJson));
 }
 
 export { DEFAULT_SETTINGS, DEFAULT_TOOL_MANAGER_SETTINGS };

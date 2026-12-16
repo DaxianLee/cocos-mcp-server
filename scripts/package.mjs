@@ -11,7 +11,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
 const { scripts, devDependencies, $schema, ...manifest } = require('../package.json');
 const { name, version } = manifest;
-const platforms = ['windows', 'linux', 'macos'];
+const systems = ['windows', 'linux', 'macos'];
+const platforms = [...systems, 'universal'];
 const target = process.argv[2] || 'all';
 if (target !== 'all' && !platforms.includes(target)) throw new Error('Unknown platform.');
 if (!process.env.npm_execpath) throw new Error('Use npm run package.');
@@ -79,8 +80,13 @@ try {
     mkdirSync(output, { recursive: true });
     const sums = [];
     for (const os of target === 'all' ? platforms : [target]) {
-        const win = os === 'windows';
-        const installer = 'install-' + os + (win ? '.ps1' : '.sh');
+        const installers = {};
+        for (const system of os === 'universal' ? systems : [os]) {
+            const win = system === 'windows';
+            const filename = 'install-' + system + (win ? '.ps1' : '.sh');
+            installers[filename] = [bytes(read(win ? 'scripts/install-windows.ps1' : 'scripts/install.sh').replace(/\r\n/g, '\n')),
+                { os: 3, attrs: (win ? 0o100644 : 0o100755) << 16 }];
+        }
         const instructions = [
             'vberAI · Cocos MCP ' + version + '  /  ' + os + '  /  Creator 3.8+',
             '打开项目，选择「扩展 → 扩展管理器」。点左上角导入按钮旁的下拉箭头，选择「导入扩展文件夹」，选中包含 package.json 的解压目录。',
@@ -92,8 +98,7 @@ try {
             'https://github.com/DaxianLee/cocos-mcp-server',
         ];
         const archive = zipSync({ ...files, 'INSTALL.txt': bytes(instructions.join('\r\n') + '\r\n'),
-            [installer]: [bytes(read(win ? 'scripts/install-windows.ps1' : 'scripts/install.sh').replace(/\r\n/g, '\n')),
-                { os: 3, attrs: (win ? 0o100644 : 0o100755) << 16 }]
+            ...installers
         }, { level: 6, mtime: new Date(2020, 0, 1) });
         const filename = prefix + '-' + os + '.zip';
         writeFileSync(join(output, filename), archive);

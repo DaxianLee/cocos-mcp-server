@@ -20,8 +20,14 @@ function feed(t, ...responses) {
     t.mock.method(https, 'get', (url, options, handle) => {
         calls.push({ url, options });
         const request = new EventEmitter();
+        const call = calls[calls.length - 1];
+        request.destroy = () => {
+            call.cancelled = true;
+            request.emit('close');
+        };
         const body = responses.shift();
         queueMicrotask(() => {
+            if (call.cancelled) return;
             if (body instanceof Error) {
                 request.emit('error', body);
                 request.emit('close');
@@ -182,4 +188,82 @@ test('a stopped endpoint cannot show a stale copy confirmation after a restart',
     assert.doesNotMatch(await endpoint(), /copied/);
     await state.changeServer(true);
     assert.doesNotMatch(await endpoint(), /copied|disabled/);
+});
+
+test('communication loss invalidates the cached endpoint until the next successful status', async t => {
+    let connected = true;
+    const { state, render } = await mountPanel(t, async () => {
+        if (!connected) throw new Error('status unavailable');
+        return { running: true, port: 3501, clients: 3 };
+    });
+    await state.changeServer(false);
+    state.copied.value = state.httpUrl.value;
+    connected = false;
+    await state.changeServer(false);
+    assert.equal(state.serverRunning.value, false);
+    assert.equal(state.httpUrl.value, '');
+    assert.equal(state.copied.value, null);
+    const endpoint = (await render()).split('class="endpoint"')[1].split('</div>')[0];
+    assert.match(endpoint, /disabled/);
+    assert.doesNotMatch(endpoint, /3501|copied/);
+    connected = true;
+    await state.changeServer(false);
+    assert.equal(state.serverRunning.value, true);
+    assert.match(state.httpUrl.value, /3501/);
+});
+
+test('opting out aborts a pending automatic request and prevents the changelog request', async t => {
+    const { cancelUpdate } = require('../dist/update-checker');
+    const calls = feed(t, response({ version: '2.0.0' }), response({ changelog: [] }));
+    const { state } = await mountPanel(t, async (_plugin, action, ...args) =>
+        action === 'cancel-update' ? cancelUpdate(...args) : checkForUpdate(...args));
+    const pending = state.checkUpdates(false);
+    state.setAutoCheck(false);
+    assert.equal(calls[0].cancelled, true);
+    await pending;
+    await state.checkUpdates(false);
+    assert.equal(calls.length, 1);
+    assert.equal(state.checking.value, false);
+    assert.equal(state.update.value, undefined);
+});
+
+test('status loss invalidates manual CLI commands, even if command generation finishes late', async t => {
+    let connected = true, finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const { state, render } = await mountPanel(t, async (_, action) => {
+        if (action === 'generate-cli-commands') return pending;
+        if (!connected) throw new Error('offline');
+        return { running: true, port: 3000, clients: 1 };
+    });
+    await state.changeServer(false);
+    state.configMode.value = 'manual';
+    const generating = state.refreshCLICommands();
+    connected = false;
+    await state.changeServer(false);
+    finish({ success: true, commands: { claude: 'old-command', gemini: 'old-command' } });
+    await generating;
+    assert.deepEqual(state.cliCommands.value, {claude: '', gemini: ''});
+    assert.doesNotMatch(await render(), /old-command/);
+    assert.match(await render(), /disabled[^>]*>Refresh/);
+});
+
+test('tool profile recovery notice explains why tools are disabled and when the file is backed up', async t => {
+    const { state, render } = await mountPanel(t, async () => ({ success: true, availableTools: [], recovering: true }));
+    await state.setTools(false);
+    assert.match(await render(), /All tools are off.*back up the original file/);
+});
+
+test('Creator with no AbortController can request notes and stop all pending checks on unload', async t => {
+    const original = Object.getOwnPropertyDescriptor(global, 'AbortController');
+    Object.defineProperty(global, 'AbortController', { configurable: true, value: undefined });
+    t.after(() => original ? Object.defineProperty(global, 'AbortController', original) : delete global.AbortController);
+    const { cancelAllUpdates } = require('../dist/update-checker');
+    const calls = feed(t, response({ version: '2.0.0' }), response({ changelog: [{ version: '2.0.0', releaseNotes: 'release' }] }));
+    assert.equal((await checkForUpdate('en', true, 'manual')).changelog, 'release');
+    const one = checkForUpdate('zh', false, 'a');
+    const two = checkForUpdate('en', true, 'b');
+    cancelAllUpdates();
+    assert.deepEqual(await Promise.all([one, two]), [{status:'error'}, {status:'error'}]);
+    assert.equal(calls.length, 4);
+    assert.ok(calls.slice(2).every(item => item.cancelled));
 });

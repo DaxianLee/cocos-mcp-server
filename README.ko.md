@@ -39,11 +39,12 @@ macOS용 Creator 3.8.6에서 두 가지 설치 방법과 도구 16개를 테스�
 
 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) 에서 운영체제에 맞는 ZIP을 받거나 아래의 `npm run package` 명령으로 빌드하세요. 실행에 필요한 패키지가 포함되어 있어 npm이나 설치 스크립트가 필요 없습니다.
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| 공용 | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. Dashboard에서 프로젝트를 열고 **확장 → 확장 관리자**로 이동하세요.
    - **폴더로 설치**하려면 ZIP을 별도 폴더에 풉니다. 왼쪽 위 가져오기 아이콘 옆 화살표에서 **Import Extension Folder**를 선택하고 `package.json` 파일이 바로 보이는 폴더를 지정하세요.
@@ -75,11 +76,12 @@ npm run package
 
 잠긴 버전은 `npm ci`로 설치하세요. 의존성을 추가하거나 업데이트할 때는 `npm install`을 사용하세요.
 
-확장 폴더에서 `npm run package`를 실행하면 `releases/`에 세 운영체제용 ZIP과 SHA-256 목록이 생성됩니다. 개별 패키징도 가능합니다.
+확장 폴더에서 `npm run package`를 실행하면 `releases/`에 공용 ZIP 및 세 운영체제용 ZIP과 SHA-256 목록이 생성됩니다. 개별 패키징도 가능합니다.
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- 공용 · `npm run package:universal`
 
 패키징 후 `npm run test:packages` 명령으로 ZIP, 설치 및 덮어쓰기 방지를 확인하세요.
 
@@ -89,6 +91,10 @@ npm run package
    - **서버 시작** → `http://127.0.0.1:3000/mcp`. 포트가 사용 중이면 패널에 표시된 실제 주소를 사용하세요.
    - **빠른 설정** → Cursor, Windsurf, Trae CN, VS Code, Kiro, Qoder, Devin, Codex CLI.
 2. **수동 구성 (Claude CLI + Gemini CLI)** → Claude CLI, Gemini CLI.
+
+자동 설정은 이 프로젝트에서 생성하고 수정하지 않은 항목만 관리합니다. 이전 버전의 항목과 직접 편집한 항목은 유지됩니다. 주소를 확인하거나 패널에서 제안하는 프로젝트별 이름으로 새 항목을 추가하세요.
+
+`settings/tool-manager.json`이 올바르지 않으면 모든 도구가 꺼집니다. 필요한 도구를 다시 선택하세요. 처음 저장할 때 같은 폴더에 원본의 `.bak` 사본이 생성됩니다.
 
 <details>
 <summary>Streamable HTTP · Cursor JSON / Codex TOML</summary>

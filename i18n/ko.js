@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "전체 삭제",
     "auto_config_note": "버튼을 클릭하여 구성 파일을 자동 수정합니다 (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "구성됨",
+    "profile_recovery": "설정이 잘못되어 모든 도구를 껐습니다. 도구를 다시 선택하세요. 처음 저장할 때 원본 파일이 백업됩니다.",
+    "config_unmanaged": "관리 대상 아님 · 보호됨",
     "not_configured": "미구성",
     "auto_config_btn": "자동 구성",
     "delete_btn": "삭제",

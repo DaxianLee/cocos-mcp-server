@@ -44,11 +44,12 @@
 
 从 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) 下载对应系统的 ZIP，或按下方说明运行 `npm run package` 自行打包。安装包已含运行依赖，使用者无需安装 npm 或执行脚本。
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| 通用版 | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. 在 Dashboard 打开目标项目，进入 **扩展 → 扩展管理器**。
 2. 选择以下一种方式导入。
@@ -81,11 +82,12 @@ npm run package
 
 首次安装用 `npm ci` 按锁文件还原依赖。需要新增或更新依赖时改用 `npm install`，无需重复执行两者。
 
-打包完成后，从 `releases/` 选择对应的 ZIP，按上方步骤在扩展管理器中导入。同目录提供 SHA-256 校验清单。也可以只打包一个系统。
+通用 ZIP 同时含三套安装脚本。四份 ZIP 的扩展内容相同，使用扩展管理器导入时无需执行脚本。打包完成后，从 `releases/` 选择对应的 ZIP，按上方步骤在扩展管理器中导入。同目录提供 SHA-256 校验清单。也可以只打包一个系统。
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- 通用版 · `npm run package:universal`
 
 打包后运行 `npm run test:packages`，检查压缩包、安装过程和旧版保护。
 
@@ -109,6 +111,10 @@ npm run package
 | Cursor、Windsurf、Trae CN、VS Code、Kiro、Qoder、Devin、Codex CLI | 在一键配置页添加到已有配置文件，也可以复制配置自行合并 |
 | Claude CLI、Gemini CLI | 选择用户级或项目级，复制生成的命令到终端执行 |
 | 其他支持 Streamable HTTP 的客户端 | 新增 HTTP 服务，填入面板提供的完整 `/mcp` 地址 |
+
+自动配置只维护本项目创建且未经改动的条目。旧版或手工配置会保留。请核对原地址，或用面板生成的项目专属名称重新添加。
+
+若 `settings/tool-manager.json` 无效，插件会停用所有工具。请在「工具管理」中重新选择。首次保存时，原文件会在同目录备份为 `.bak` 文件。
 
 <details>
 <summary>手动配置示例 · Cursor JSON / Codex TOML</summary>
@@ -214,7 +220,7 @@ url = "http://127.0.0.1:3000/mcp"
 | `npm run test:regression` | 验证组件知识与类型解析 |
 | `npm run docs:tools` | 编译后按照工具定义更新目录 |
 
-仅在专用测试项目内运行 `npm run test:online`。它会连接运行中的 Creator 并修改场景，可用 `MCP_PORT` 指定端口。
+仅在专用测试项目内运行 `npm run test:online`。它会连接运行中的 Creator 并修改场景，可用 `MCP_PORT` 指定端口，用 `MCP_EXPECTED_PROJECT` 指定工程绝对路径。请先打开已保存且含 Canvas 的测试场景。
 
 [服务入口](source/main.ts) · [MCP 通信](source/mcp-server.ts) · [工具注册](source/tools/cocos/cocos-tools.ts) · [界面源码](source/panels/default/index.ts)
 

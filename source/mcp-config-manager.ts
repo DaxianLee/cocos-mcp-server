@@ -5,6 +5,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { projectKey, ownedUrl, rememberEntry, forgetEntry } from './client-ownership';
 import * as toml from '@iarna/toml';
 import {
     ClientType,
@@ -49,6 +50,8 @@ export interface ConfigOperationResult {
  * MCP配置管理器
  */
 export class MCPConfigManager {
+    private static readonly snapshots = new WeakMap<object, { file: string; raw: string }>();
+
     /**
      * 检查配置文件是否存在
      */
@@ -91,6 +94,7 @@ export class MCPConfigManager {
             || (entries !== undefined && (!entries || typeof entries !== 'object' || Array.isArray(entries)))) {
             throw new Error(`Invalid configuration for ${client.name}`);
         }
+        this.snapshots.set(config, { file: fs.realpathSync(configPath), raw: content });
         return config;
     }
 
@@ -105,6 +109,10 @@ export class MCPConfigManager {
         const pending = path.join(dir, 'config');
         try {
             fs.writeFileSync(pending, content, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+            const original = this.snapshots.get(config);
+            if (original?.file !== file || fs.readFileSync(file, 'utf8') !== original.raw) {
+                throw new Error('Client configuration changed. Refresh and retry.');
+            }
             fs.renameSync(pending, file);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
@@ -143,7 +151,9 @@ export class MCPConfigManager {
             }
 
             // 检查服务器是否已存在
-            if (config[serversKey][serverConfig.serverName]) {
+            if (!AUTO_CONFIG_CLIENTS.includes(clientType) || !/^[a-z0-9_][a-z0-9_-]*$/i.test(serverConfig.serverName) ||
+                !/^http:\/\/127\.0\.0\.1:\d{1,5}\/mcp$/.test(serverConfig.serverUrl)) throw new Error('Invalid local endpoint');
+            if (serverConfig.serverName in config[serversKey]) {
                 return {
                     success: false,
                     message: `服务器 "${serverConfig.serverName}" 已存在于配置文件中`,
@@ -160,7 +170,10 @@ export class MCPConfigManager {
             config[serversKey][serverConfig.serverName] = serverEntry;
 
             // 写入配置文件
+            // Invalidate any stale receipt before a name is reused.
+            forgetEntry(clientType, serverConfig.serverName);
             this.writeConfig(clientType, config);
+            rememberEntry(clientType, serverConfig.serverName, serverConfig.serverUrl);
 
             return {
                 success: true,
@@ -205,7 +218,7 @@ export class MCPConfigManager {
 
             // 获取服务器配置对象
             const serversKey = resolveServersKey(clientType);
-            if (!config[serversKey] || !config[serversKey][serverName]) {
+            if (!ownedUrl(clientType, serverName, config[serversKey]?.[serverName])) {
                 return {
                     success: false,
                     message: `服务器 "${serverName}" 不存在于配置文件中`,
@@ -220,6 +233,7 @@ export class MCPConfigManager {
 
             // 写入配置文件
             this.writeConfig(clientType, config);
+            forgetEntry(clientType, serverName);
 
             return {
                 success: true,
@@ -245,7 +259,7 @@ export class MCPConfigManager {
         try {
             const config = this.readConfig(clientType);
             const serversKey = resolveServersKey(clientType);
-            return config[serversKey] && config[serversKey][serverName] !== undefined;
+            return !!ownedUrl(clientType, serverName, config[serversKey]?.[serverName]);
         } catch (error) {
             return false;
         }
@@ -279,48 +293,25 @@ export class MCPConfigManager {
         };
     }
 
-    /**
-     * 按项目生成条目名 (cocos-<项目目录名>)。多个项目同时打开时各占一个条目，
-     * 不再共用 'cocos-creator' 而互相覆盖端口。
-     */
+    // Bound the combined server/tool name for clients such as Trae.
     public static projectServerName(projectPath: string): string {
-        const base = path.basename(projectPath || '')
-            .toLowerCase()
-            .replace(/[^a-z0-9_-]+/g, '-')
-            .replace(/^-+|-+$/g, '');
-        // Bound the combined server/tool name for clients such as Trae.
-        if (base && base.length <= 24) return 'cocos-' + base;
-        // A stable local suffix also distinguishes projects without an ASCII directory name.
         if (!projectPath) return LEGACY_SERVER_NAME;
-        let id = 0x811c9dc5;
-        for (const byte of Buffer.from(projectPath)) id = Math.imul(id ^ byte, 0x01000193);
-        return 'cocos-' + (base ? base.slice(0, 15) + '-' : '') + (id >>> 0).toString(16).padStart(8, '0');
+        const base = path.basename(projectPath).toLowerCase().replace(/[^a-z0-9_-]+/g, '-')
+            .replace(/^-+|-+$/g, '').slice(0, 15);
+        return 'cocos-' + (base ? base + '-' : '') + projectKey(projectPath).slice(0, 8);
     }
 
-    /**
-     * 某客户端里指定条目指向的本机端口；条目不存在或认不出 URL 时返回 null。
-     * 各客户端字段形状不同 (url / serverUrl / httpUrl / args)，直接在序列化文本里找。
-     */
-    public static entryPort(clientType: ClientType, serverName: string): number | null {
-        try {
-            const config = this.readConfig(clientType);
-            const entry = config[resolveServersKey(clientType)]?.[serverName];
-            if (!entry) return null;
-            const m = JSON.stringify(entry).match(/\/\/(?:127\.0\.0\.1|localhost):(\d+)\/mcp/);
-            return m ? Number(m[1]) : null;
-        } catch {
-            return null;
+    public static defaultServerName(projectPath: string): string {
+        const preferred = this.projectServerName(projectPath);
+        for (const client of AUTO_CONFIG_CLIENTS) {
+            try {
+                const entries = this.readConfig(client)[resolveServersKey(client)] || {};
+                for (const [name, entry] of Object.entries(entries)) {
+                    if (ownedUrl(client, name, entry)) return name;
+                }
+            } catch { /* Keep other clients usable. */ }
         }
-    }
-
-    /**
-     * 面板默认使用的条目名：旧版本已经用 'cocos-creator' 配好、且指向本项目端口的，
-     * 沿用旧名 (避免重复添加、不改变 AI 看到的工具名)；否则用按项目生成的名字。
-     */
-    public static defaultServerName(projectPath: string, clientPort: number): string {
-        const allClients = Object.keys(MCP_CLIENTS) as ClientType[];
-        const ownsLegacy = allClients.some(c => this.entryPort(c, LEGACY_SERVER_NAME) === clientPort);
-        return ownsLegacy ? LEGACY_SERVER_NAME : this.projectServerName(projectPath);
+        return preferred;
     }
 
     /**
@@ -347,18 +338,17 @@ export class MCPConfigManager {
             try {
                 const config = this.readConfig(clientType);
                 const entries = config[resolveServersKey(clientType)];
-                const urlKey = clientType === 'windsurf' ? 'serverUrl' : 'url';
-                let changed = false;
-                for (const name of new Set([serverConfig.serverName, LEGACY_SERVER_NAME])) {
-                    const entry = entries?.[name];
-                    const current = entry?.[urlKey];
-                    const match = typeof current === 'string' && current.match(/^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)\/mcp\/?$/);
-                    if (!match || Number(match[1]) !== previousPort || current === serverConfig.serverUrl) continue;
-                    entry[urlKey] = serverConfig.serverUrl;
-                    changed = true;
+                const changed: string[] = [];
+                for (const [name, entry] of Object.entries(entries || {})) {
+                    const current = ownedUrl(clientType, name, entry);
+                    if (!current || current !== 'http://127.0.0.1:' + previousPort + '/mcp' ||
+                        current === serverConfig.serverUrl) continue;
+                    entries[name] = buildServerEntry(clientType, { ...serverConfig, serverName: name });
+                    changed.push(name);
                 }
-                if (changed) {
+                if (changed.length) {
                     this.writeConfig(clientType, config);
+                    for (const name of changed) rememberEntry(clientType, name, serverConfig.serverUrl);
                     results.set(clientType, { success: true, message: 'Updated local MCP port' });
                 }
             } catch {
@@ -371,13 +361,13 @@ export class MCPConfigManager {
     /**
      * 从所有客户端删除
      */
-    public static removeFromAllClients(serverName: string): Map<ClientType, ConfigOperationResult> {
+    public static removeFromAllClients(serverName: string, confirmed: ClientType[]): Map<ClientType, ConfigOperationResult> {
         const results = new Map<ClientType, ConfigOperationResult>();
 
         const autoConfigClients: ClientType[] = AUTO_CONFIG_CLIENTS;
 
         for (const clientType of autoConfigClients) {
-            if (this.serverExists(clientType, serverName)) {
+            if (confirmed.includes(clientType) && this.serverExists(clientType, serverName)) {
                 const result = this.removeServer(clientType, serverName);
                 results.set(clientType, result);
             }
@@ -429,6 +419,7 @@ export class MCPConfigManager {
         clientType: ClientType;
         clientName: string;
         exists: boolean;
+        conflict: boolean;
         configPath: string;
         isIDE: boolean;
         isAutoConfig: boolean;
@@ -444,12 +435,14 @@ export class MCPConfigManager {
                 const isAutoConfig = AUTO_CONFIG_CLIENTS.includes(clientType);
 
                 const configPath = getConfigFilePath(clientType);
-                const exists = this.serverExists(clientType, serverName);
+                const entries = isAutoConfig ? this.readConfig(clientType)[resolveServersKey(clientType)] : null;
+                const exists = !!ownedUrl(clientType, serverName, entries?.[serverName]);
 
                 return {
                     clientType,
                     clientName: client.name,
-                    exists: exists,
+                    exists,
+                    conflict: !exists && !!entries && serverName in entries,
                     configPath: configPath,
                     isIDE: client.isIDE,
                     isAutoConfig: isAutoConfig
@@ -461,6 +454,7 @@ export class MCPConfigManager {
                     clientType,
                     clientName: client.name,
                     exists: false,
+                    conflict: true,
                     configPath: 'Error loading path',
                     isIDE: client.isIDE,
                     isAutoConfig: isAutoConfig

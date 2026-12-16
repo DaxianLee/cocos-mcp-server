@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "Buang Semua",
     "auto_config_note": "Klik butang untuk mengubah fail konfigurasi secara automatik (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "Dikonfigurasi",
+    "profile_recovery": "Tetapan tidak sah. Semua alat dimatikan. Pilih semula alat. Fail asal disandarkan semasa simpanan pertama.",
+    "config_unmanaged": "Tidak diurus · dilindungi",
     "not_configured": "Belum Dikonfigurasi",
     "auto_config_btn": "Konfigurasi Automatik",
     "delete_btn": "Padam",

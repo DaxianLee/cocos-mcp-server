@@ -31,6 +31,7 @@
     </nav>
     <main>
         <div class="workspace">
+            <p class="warning" v-if="recovering" role="alert">{{ t('profile_recovery') }}</p>
             <p class="error" v-if="serverError" role="alert">{{ serverError }}</p>
             <div v-show="activeTab === 'server'">
                 <section class="connection" :class="{ online: serverRunning }">
@@ -43,7 +44,7 @@
                                 <span><mcp-icon name="clients"></mcp-icon>{{ t('connections_count') }} <b>{{ connectedClients }}</b></span>
                             </div>
                             <div class="actions">
-                                <button :class="serverRunning ? 'stop' : 'primary'" :disabled="isProcessing" @click="changeServer(true)">
+                                <button :class="serverRunning ? 'stop' : 'primary'" :disabled="isProcessing || serverConnectionError" @click="changeServer(true)">
                                     <mcp-icon :name="serverRunning ? 'stop' : 'play'"></mcp-icon>
                                     {{ t(serverRunning ? 'stop_server' : 'start_server') }}
                                 </button>
@@ -53,7 +54,7 @@
                     </div>
                     <div class="endpoint">
                         <mcp-icon name="link"></mcp-icon>
-                        <code>{{ configServerUrl }}</code>
+                        <code>{{ serverConnectionError ? '—' : configServerUrl }}</code>
                         <button @click="copyText(httpUrl)" :class="{ copied: copied === httpUrl }" :disabled="!serverRunning" :title="copied === httpUrl ? t('url_copied') : t('copy')">
                             <mcp-icon :name="copied === httpUrl ? 'check' : 'copy'"></mcp-icon>{{ t('copy') }}
                         </button>
@@ -145,7 +146,7 @@
                 </div>
                 <div class="connection-fields">
                     <label>{{ t('server_name_label') }}<input v-model.trim="configServerName" @change="loadConfigStatus" placeholder="cocos-creator"></label>
-                    <label>{{ t('server_address') }}<code>{{ configServerUrl }}</code></label>
+                    <label>{{ t('server_address') }}<code>{{ serverConnectionError ? '—' : configServerUrl }}</code></label>
                 </div>
                 <div class="mode">
                     <button v-for="mode in ['auto', 'manual']" :key="mode" @click="configMode = mode" :aria-pressed="configMode === mode">
@@ -166,12 +167,12 @@
                         <div v-for="client in ideClients" :key="client.clientType" class="client-item">
                             <div class="client-info">
                                 <b class="client-name">{{ client.clientName }}</b>
-                                <small :class="{ success: client.exists }">{{ client.exists ? t('configured') : t('not_configured') }}</small>
+                                <small :class="{ success: client.exists }">{{ client.conflict ? t('config_unmanaged') : client.exists ? t('configured') : t('not_configured') }}</small>
                             </div>
                             <div class="actions">
                                 <button v-if="client.exists" @click="removeFromClient(client.clientType)" class="danger">{{ t('delete_btn') }}</button>
-                                <button v-else @click="addToClient(client.clientType)" class="add" :disabled="!serverRunning">{{ t('auto_config_btn') }}</button>
-                                <button @click="copyClientConfig(client.clientType)" :aria-label="t('copy_config')" :title="t('copy_config')"><mcp-icon name="copy"></mcp-icon></button>
+                                <button v-else-if="!client.conflict" @click="addToClient(client.clientType)" class="add" :disabled="!serverRunning">{{ t('auto_config_btn') }}</button>
+                                <button @click="copyClientConfig(client.clientType)" :disabled="!serverRunning" :aria-label="t('copy_config')" :title="t('copy_config')"><mcp-icon name="copy"></mcp-icon></button>
                                 <button @click="openConfigFile(client.configPath)" :aria-label="t('open_config')" :title="t('open_config') + ' · ' + client.configPath"><mcp-icon name="asset"></mcp-icon></button>
                             </div>
                         </div>
@@ -180,7 +181,7 @@
                 <section v-else>
                     <div class="section-header">
                         <p>{{ t('manual_config_note') }}</p>
-                        <button @click="refreshCLICommands">{{ t('refresh_commands') }}</button>
+                        <button @click="refreshCLICommands" :disabled="!serverRunning">{{ t('refresh_commands') }}</button>
                     </div>
                     <div class="actions scope">
                         <span>{{ t('config_scope') }}</span>
@@ -191,7 +192,7 @@
                     <div class="cli-item" v-for="cli in ['claude', 'gemini']" :key="cli">
                         <div class="section-header">
                             <b>{{ cli === 'claude' ? 'Claude CLI' : 'Gemini CLI' }}</b>
-                            <button @click="copyCLICommand(cli)"><mcp-icon name="copy"></mcp-icon>{{ t('copy') }}</button>
+                            <button @click="copyCLICommand(cli)" :disabled="!serverRunning || !cliCommands[cli]"><mcp-icon name="copy"></mcp-icon>{{ t('copy') }}</button>
                         </div>
                         <pre>{{ cliCommands[cli] }}</pre>
                     </div>
@@ -220,7 +221,7 @@
             </section>
         </div>
     </main>
-    <dialog class="release-dialog" ref="updateDialog" aria-labelledby="release-title" aria-describedby="release-detail">
+    <dialog class="release-dialog" ref="updateDialog" @close="cancelCheck" aria-labelledby="release-title" aria-describedby="release-detail">
         <div class="release-hero">
             <img :src="serverArt" alt="" class="release-art">
             <div class="release-brand" dir="ltr">
@@ -249,7 +250,7 @@
         </div>
         <div class="actions">
             <button v-if="update?.status === 'available'" class="quiet" @click="skipUpdate">{{ t('update_skip_version', update.latestVersion) }}</button>
-            <button @click="updateDialog.close()">{{ t('update_close') }}</button>
+            <button @click="cancelCheck(); updateDialog.close()">{{ t('update_close') }}</button>
             <button v-if="update?.status === 'error'" class="primary" :disabled="checking" @click="checkUpdates(true)">
                 <mcp-icon name="refresh"></mcp-icon>{{ t('update_retry') }}
             </button>

@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "Remove All",
     "auto_config_note": "Select an installed client to add this server to its existing configuration.",
     "configured": "Configured",
+    "profile_recovery": "Invalid tool settings. All tools are off. Select tools again in Tools. The first save will back up the original file.",
+    "config_unmanaged": "Unmanaged · protected",
     "not_configured": "Not Configured",
     "auto_config_btn": "Add server",
     "delete_btn": "Remove",

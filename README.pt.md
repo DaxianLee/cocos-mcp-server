@@ -39,11 +39,12 @@ Quer mudar o tema sem reposicionar os botões? Importe um PSD, um layout do Figm
 
 Baixe o ZIP para seu sistema em [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) ou crie-o com `npm run package`. As dependências já estão incluídas. A instalação dispensa npm e scripts.
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| Universal | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. Abra o projeto no Dashboard e acesse **Extension → Extension Manager**.
    - **Importar a pasta.** Extraia o ZIP em uma pasta separada. No canto superior esquerdo, abra a seta ao lado de Import, escolha **Import Extension Folder** e selecione a pasta que contém `package.json` diretamente.
@@ -75,11 +76,12 @@ npm run package
 
 Use `npm ci` para instalar as versões fixadas ou `npm install` para adicionar ou atualizar dependências.
 
-Execute `npm run package` na pasta da extensão para gerar os três ZIPs e as somas SHA-256 em `releases/`, ou escolha uma plataforma.
+Execute `npm run package` na pasta da extensão para gerar os quatro ZIPs e as somas SHA-256 em `releases/`, ou escolha uma plataforma.
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- Universal · `npm run package:universal`
 
 Após gerar os pacotes, execute `npm run test:packages` para verificar os ZIPs, a instalação e a proteção da versão anterior.
 
@@ -89,6 +91,10 @@ Após gerar os pacotes, execute `npm run test:packages` para verificar os ZIPs, 
    - **Iniciar servidor** → `http://127.0.0.1:3000/mcp`. Se a porta estiver ocupada, use o endereço exibido no painel.
    - **Config rápida** → Cursor, Windsurf, Trae CN, VS Code, Kiro, Qoder, Devin, Codex CLI.
 2. **Config manual (Claude CLI + Gemini CLI)** → Claude CLI, Gemini CLI.
+
+A configuração automática gerencia apenas entradas criadas por este projeto que continuam inalteradas. Entradas antigas ou editadas manualmente são preservadas. Confira os endereços ou adicione uma entrada com o nome sugerido no painel.
+
+Se `settings/tool-manager.json` for inválido, todas as ferramentas serão desativadas. Selecione-as novamente. Ao salvar pela primeira vez, uma cópia `.bak` do original será criada na mesma pasta.
 
 <details>
 <summary>Streamable HTTP · Cursor JSON / Codex TOML</summary>

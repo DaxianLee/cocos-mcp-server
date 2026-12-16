@@ -16,7 +16,7 @@ test('all README languages include the same installation paths, contacts and usa
     assert.equal(guides.length, 11);
     for (const file of guides) {
         const text = read(file);
-        for (const marker of ['Creator 3.8+', 'node --version', 'npm --version', 'git --version',
+        for (const marker of [pkg.name + '-' + pkg.version + '-universal.zip', 'npm run package:universal', 'settings/tool-manager.json', '.bak', 'Creator 3.8+', 'node --version', 'npm --version', 'git --version',
             'npm install', 'npm ci', '3.8.1', '3.8.6', 'npm run test:packages', 'npm run build', 'npm run package', 'https://vberai.com/',
             'https://www.vberai.com/zh-CN/studio', 'mailto:Aaron@vberai.com', 'static/contact/wechat.jpg',
             'static/studio/lobby-original.webp', 'static/studio/lobby-tropical.webp',

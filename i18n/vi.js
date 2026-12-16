@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "Xóa tất cả",
     "auto_config_note": "Nhấp nút để tự động sửa đổi tệp cấu hình (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "Đã cấu hình",
+    "profile_recovery": "Cài đặt không hợp lệ. Đã tắt tất cả công cụ. Hãy chọn lại công cụ. Tệp gốc sẽ được sao lưu khi lưu lần đầu.",
+    "config_unmanaged": "Không quản lý · được bảo vệ",
     "not_configured": "Chưa cấu hình",
     "auto_config_btn": "Cấu hình tự động",
     "delete_btn": "Xóa",

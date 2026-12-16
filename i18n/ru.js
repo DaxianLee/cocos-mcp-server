@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "Удалить все",
     "auto_config_note": "Нажмите для автоматического изменения файлов конфигурации (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "Настроено",
+    "profile_recovery": "Ошибка настроек. Все инструменты отключены. Выберите их заново. При первом сохранении будет создана копия исходного файла.",
+    "config_unmanaged": "Чужая конфигурация · защищена",
     "not_configured": "Не настроено",
     "auto_config_btn": "Автонастройка",
     "delete_btn": "Удалить",

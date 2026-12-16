@@ -629,6 +629,10 @@ export class MCPServer {
             try {
                 const body = Buffer.concat(chunks).toString();
                 const message = JSON.parse(body);
+                const stream = sessionId && this.clients.get(sessionId);
+                if (stream && message?.jsonrpc === '2.0' && typeof message.method === 'string') {
+                    stream.lastActivity = new Date();
+                }
                 const response = await this.handleMessage(message);
 
                 // Streamable HTTP: standard JSON response
@@ -781,13 +785,16 @@ export class MCPServer {
     }
 
     private async handleStreamingConnection(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-        if (this.clients.size >= this.settings.maxConnections) {
+        const sessionId = this.getSessionId(req) || uuidv4();
+        const previous = this.clients.get(sessionId);
+        if (previous) {
+            if (previous.heartbeatTimer) clearInterval(previous.heartbeatTimer);
+            previous.response?.end();
+        } else if (this.clients.size >= this.settings.maxConnections) {
             res.writeHead(503);
             res.end(JSON.stringify({ error: 'Maximum streaming connections reached' }));
             return;
         }
-
-        const sessionId = this.getSessionId(req) || uuidv4();
 
         // Set streaming headers
         res.writeHead(200, {

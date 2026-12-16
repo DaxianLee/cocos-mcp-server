@@ -39,11 +39,12 @@ vberAI Cocos MCP 讓 AI 助理讀取場景、建立 UI、管理預製體、編�
 
 從 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) 下載符合系統的 ZIP，或依下方說明執行 `npm run package` 自行打包。套件已包含執行依賴，無須安裝 npm 或執行指令碼。
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| 通用版 | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. 在 Dashboard 開啟目標專案，選擇 **擴充功能 → 擴充功能管理員**。
    - **從資料夾安裝**。完整解壓縮到獨立資料夾，點左上角「匯入」旁的箭頭，選擇 **匯入擴充功能資料夾**，再選取直接包含 `package.json` 的目錄。
@@ -75,11 +76,12 @@ npm run package
 
 使用 `npm ci` 安裝鎖定的版本。新增或更新相依套件時改用 `npm install`。
 
-在擴充套件目錄執行 `npm run package`，產生三個系統的 ZIP 與 SHA-256 校驗檔至 `releases/`，也可分別打包。
+在擴充套件目錄執行 `npm run package`，產生通用 ZIP、三個系統的 ZIP 與 SHA-256 校驗檔至 `releases/`，也可分別打包。
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- 通用版 · `npm run package:universal`
 
 打包後執行 `npm run test:packages`，檢查壓縮檔、安裝及舊版保護。
 
@@ -89,6 +91,10 @@ npm run package
    - **啟動伺服器** → `http://127.0.0.1:3000/mcp`. 如果連接埠被占用，請使用面板顯示的實際位址。
    - **一鍵設定** → Cursor, Windsurf, Trae CN, VS Code, Kiro, Qoder, Devin, Codex CLI.
 2. **手動設定 (Claude CLI + Gemini CLI)** → Claude CLI, Gemini CLI.
+
+自動設定僅維護本專案建立且未經修改的項目。舊版或手動設定會保留。請核對原位址，或使用面板產生的專案專屬名稱重新新增。
+
+若 `settings/tool-manager.json` 無效，所有工具將停用。請在「工具管理」中重新選取。首次儲存時會在同一資料夾建立原始檔案的 `.bak` 備份。
 
 <details>
 <summary>Streamable HTTP · Cursor JSON / Codex TOML</summary>

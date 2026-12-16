@@ -1,7 +1,7 @@
 import { ToolDefinition, ToolResponse, ToolExecutor } from '../types';
 import * as fs from 'fs';
 import * as path from 'path';
-import { redactLog } from './cocos/utils/mcp-logger';
+import { lastKeyMarker, redactLog } from './cocos/utils/privacy';
 
 declare const Editor: any;
 
@@ -194,17 +194,25 @@ export class DebugTools implements ToolExecutor {
         const file = this.findLogFilePath();
         if (!file) return { success: true, data: { total: 0, returned: 0, logs: [] } };
         try {
-            const { ino, size } = fs.statSync(file);
-            const cleared = this.clearedAt;
-            const offset = cleared && cleared.inode === ino && cleared.offset <= size ? cleared.offset : 0;
-            const start = Math.max(offset, size - 1024 * 1024);
-            const chunk = Buffer.alloc(size - start);
-            const fd = fs.openSync(file, 'r');
-            let bytes: number;
-            try { bytes = fs.readSync(fd, chunk, 0, chunk.length, start); }
-            finally { fs.closeSync(fd); }
-            const lines = redactLog(chunk.toString('utf8', 0, bytes)).split(/\r?\n/);
-            if (start > offset) lines.shift();
+            const fd = await fs.promises.open(file, 'r');
+            let lines: string[];
+            try {
+                const { ino, size } = await fd.stat();
+                const cleared = this.clearedAt;
+                const offset = cleared && cleared.inode === ino && cleared.offset <= size ? cleared.offset : 0;
+                const start = Math.max(offset, size - 1024 * 1024);
+                if (start === size) return { success: true, data: { total: 0, returned: 0, logs: [] } };
+                // Keep discarded bytes out of the returned text, including the line crossing
+                // a clear or size boundary. Only pass the key-block state into the scrubber.
+                const context = Math.max(0, start - 1);
+                const buffer = Buffer.alloc(size - context);
+                const { bytesRead } = await fd.read(buffer, 0, buffer.length, context);
+                const data = buffer.subarray(0, bytesRead);
+                const first = start === 0 ? 0 : data.indexOf(10) + 1;
+                if (start && !first) return { success: true, data: { total: 0, returned: 0, logs: [] } };
+                const insideKey = await this.insideKeyAt(fd, context + first);
+                lines = redactLog(data.subarray(first).toString('utf8'), insideKey).split(/\r?\n/);
+            } finally { await fd.close(); }
             const logs = lines.filter(line => line.trim()).map(line => {
                 const level = line.match(/\b(ERROR|WARN(?:ING)?|INFO|LOG|DEBUG)\b/i)?.[1].toLowerCase();
                 const type = level === 'warning' ? 'warn' : level || 'log';
@@ -215,6 +223,26 @@ export class DebugTools implements ToolExecutor {
         } catch {
             return { success: false, error: 'Unable to read the current project log.' };
         }
+    }
+
+    // An unfinished block may begin far before the visible tail. Scan backwards
+    // in fixed-size chunks, overlapping enough bytes to recognize a split marker.
+    private async insideKeyAt(fd: fs.promises.FileHandle, end: number): Promise<boolean> {
+        if (!end) return false;
+        const chunk = Buffer.alloc(64 * 1024);
+        while (end > 0) {
+            const start = Math.max(0, end - chunk.length);
+            const { bytesRead } = await fd.read(chunk, 0, end - start, start);
+            if (bytesRead !== end - start) throw new Error('Log changed while reading');
+            const data = chunk.subarray(0, bytesRead);
+            if (data.includes('-----')) {
+                const last = lastKeyMarker(data.toString('latin1'));
+                if (last) return last === 'BEGIN';
+            }
+            if (start === 0) break;
+            end = start + 128;
+        }
+        return false;
     }
 
     private async clearConsole(): Promise<ToolResponse> {

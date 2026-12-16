@@ -17,10 +17,35 @@ export function hideLocalPaths(text: string): string {
     return text.replace(/(?:\/(?:Users|home)\/|[a-z]:[\\/]+Users[\\/]+)[^/\\\r\n"']+/gi, '~');
 }
 
+// The tail may start in the middle of a block. Never expose a fragment up to an orphan end marker.
+const keyMarker = /-----(BEGIN|END) [A-Z0-9 ]{0,64}PRIVATE KEY(?: BLOCK)?-----/gi;
+
+export function lastKeyMarker(text: string): 'BEGIN' | 'END' | undefined {
+    let last: 'BEGIN' | 'END' | undefined;
+    for (const match of text.matchAll(keyMarker)) last = match[1].toUpperCase() === 'BEGIN' ? 'BEGIN' : 'END';
+    return last;
+}
+
+function redactKeyBlocks(text: string, hidden: boolean): string {
+    let start = 0;
+    let clean = hidden ? MASK : '';
+    for (const match of text.matchAll(keyMarker)) {
+        const index = match.index!;
+        if (match[1].toUpperCase() === 'BEGIN') {
+            if (!hidden) clean += text.slice(start, index) + MASK;
+            hidden = true;
+        } else {
+            if (!hidden) clean += MASK;
+            hidden = false;
+            start = index + match[0].length;
+        }
+    }
+    return hidden ? clean : clean + text.slice(start);
+}
+
 // Scrub before splitting, truncating, filtering or searching a log. A private key may span lines.
-export function redactLog(text: string): string {
-    return hideLocalPaths(text
-        .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/g, MASK)
+export function redactLog(text: string, insideKey = false): string {
+    return hideLocalPaths(redactKeyBlocks(text, insideKey)
         .replace(/\b(?:Bearer|Basic)[ \t]+[^\s"',;]+/gi, MASK)
         .replace(/(\b[a-z][a-z0-9+.-]{0,31}:\/\/)[^/\s@"']+@/gi, '$1' + MASK + '@')
         .replace(/\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?|npm_|xox[baprs]-)[a-z0-9_-]{16,}\b/gi, MASK)

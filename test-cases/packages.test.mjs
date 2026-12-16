@@ -16,9 +16,10 @@ const prefix = name + '-' + version;
 const checksums = readFileSync(join(root, 'releases', prefix + '-SHA256SUMS.txt'), 'utf8').trim().split(/\r?\n/);
 const read = (files, path) => Buffer.from(files[path]);
 
-for (const platform of ['windows', 'macos', 'linux']) {
-    const windows = platform === 'windows';
-    const installer = 'install-' + platform + (windows ? '.ps1' : '.sh');
+const systems = ['windows', 'macos', 'linux'];
+const script = system => 'install-' + system + (system === 'windows' ? '.ps1' : '.sh');
+for (const platform of [...systems, 'universal']) {
+    const targets = platform === 'universal' ? systems : [platform];
     test(platform + ' ZIP contains a complete portable extension', async t => {
         const filename = prefix + '-' + platform + '.zip';
         const data = readFileSync(join(root, 'releases', filename));
@@ -26,7 +27,7 @@ for (const platform of ['windows', 'macos', 'linux']) {
         assert.ok(checksums.includes(digest + '  ' + filename));
         const files = unzipSync(data);
         const paths = Object.keys(files);
-        assert.deepEqual(paths.filter(p => !p.includes('/')).sort(), ['INSTALL.txt', 'README.md', installer, 'package.json', 'logo64.png'].sort());
+        assert.deepEqual(paths.filter(p => !p.includes('/')).sort(), ['INSTALL.txt', 'README.md', ...targets.map(script), 'package.json', 'logo64.png'].sort());
         assert.deepEqual(read(files, 'logo64.png'), read(files, 'static/icon.png'));
         assert.match(read(files, 'INSTALL.txt').toString(), /导入扩展文件夹/);
         for (const file of paths) {
@@ -53,7 +54,10 @@ for (const platform of ['windows', 'macos', 'linux']) {
             assert.ok(read(files, file).length);
         }
 
-        await t.test('install offline, reject a non-project and preserve an existing copy', t => {
+        for (const target of targets) await t.test(target + ' installer rejects non-projects and protects existing copies', t => {
+            const windows = target === 'windows';
+            const installer = script(target);
+            assert.deepEqual(read(files, installer), readFileSync(join(root, 'scripts', windows ? 'install-windows.ps1' : 'install.sh')));
             const command = windows ? (process.platform === 'win32' ? 'powershell.exe' : 'pwsh') : 'bash';
             if (spawnSync(command, windows ? ['-NoProfile', '-Command', 'exit 0'] : ['--version']).error?.code === 'ENOENT') {
                 t.skip(command + ' unavailable on this host');

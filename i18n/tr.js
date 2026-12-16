@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "Tümünü Kaldır",
     "auto_config_note": "Yapılandırma dosyalarını otomatik değiştirmek için düğmeye tıklayın (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "Yapılandırıldı",
+    "profile_recovery": "Ayarlar geçersiz. Tüm araçlar kapatıldı. Araçları yeniden seçin. İlk kayıtta özgün dosya yedeklenir.",
+    "config_unmanaged": "Yönetilmiyor · korumalı",
     "not_configured": "Yapılandırılmadı",
     "auto_config_btn": "Otomatik Yapılandır",
     "delete_btn": "Sil",

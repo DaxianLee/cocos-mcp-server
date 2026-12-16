@@ -39,11 +39,12 @@ Ein neues Thema mit derselben Anordnung der Schaltflächen? Importiere eine PSD-
 
 Lade die ZIP-Datei für dein System von [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) herunter oder erstelle sie mit `npm run package`. Die Abhängigkeiten sind enthalten. Für die Installation brauchst du weder npm noch ein Skript.
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| Universal | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. Öffne dein Projekt im Dashboard und gehe zu **Extension → Extension Manager**.
    - **Ordner importieren.** Entpacke die ZIP-Datei in einen eigenen Ordner. Klicke oben links auf den Pfeil neben Import und wähle **Import Extension Folder**. Wähle den Ordner, der `package.json` direkt enthält.
@@ -75,11 +76,12 @@ npm run package
 
 Mit `npm ci` installierst du die festgelegten Versionen. Zum Hinzufügen oder Aktualisieren von Abhängigkeiten dient `npm install`.
 
-Im Erweiterungsordner erstellt `npm run package` alle drei ZIP-Dateien und SHA-256-Prüfsummen in `releases/`. Du kannst auch nur eine Plattform wählen.
+Im Erweiterungsordner erstellt `npm run package` alle vier ZIP-Dateien und SHA-256-Prüfsummen in `releases/`. Du kannst auch nur eine Plattform wählen.
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- Universal · `npm run package:universal`
 
 Prüfe danach mit `npm run test:packages` die ZIP-Dateien, die Installation und den Schutz der alten Version.
 
@@ -89,6 +91,10 @@ Prüfe danach mit `npm run test:packages` die ZIP-Dateien, die Installation und 
    - **Server starten** → `http://127.0.0.1:3000/mcp`. Ist der Port belegt, verwende die im Panel angezeigte Adresse.
    - **Schnellkonfig** → Cursor, Windsurf, Trae CN, VS Code, Kiro, Qoder, Devin, Codex CLI.
 2. **Manuelle Konfig (Claude CLI + Gemini CLI)** → Claude CLI, Gemini CLI.
+
+Die automatische Einrichtung verwaltet nur unveränderte Einträge dieses Projekts. Ältere und manuell bearbeitete Einträge bleiben erhalten. Prüfe deren Adressen oder verwende den vorgeschlagenen Projektnamen für einen neuen Eintrag.
+
+Ist `settings/tool-manager.json` ungültig, bleiben alle Werkzeuge deaktiviert. Wähle sie erneut aus. Beim ersten Speichern wird eine `.bak`-Kopie im selben Ordner erstellt.
 
 <details>
 <summary>Streamable HTTP · Cursor JSON / Codex TOML</summary>

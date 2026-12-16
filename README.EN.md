@@ -44,11 +44,12 @@ Need a new theme without rebuilding the menu? Bring a PSD, a Figma design or an 
 
 Download the ZIP for your OS from [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) or build it with `npm run package` below. Runtime dependencies are bundled. No npm or installer script is required.
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| Universal | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. Open your project in Dashboard and choose **Extension → Extension Manager**.
    - **Install from a folder.** Extract the ZIP into its own folder. Open the arrow next to Import in the upper left, choose **Import Extension Folder** and select the folder directly containing `package.json`.
@@ -80,11 +81,14 @@ npm run package
 
 Use `npm ci` for the locked dependencies. Use `npm install` instead when adding or updating dependencies.
 
-From the extension directory, run `npm run package` to create all three ZIPs and SHA-256 checksums in `releases/`, or build one platform below.
+The universal ZIP contains all three installation scripts. All four ZIPs ship the same extension.
+
+From the extension directory, run `npm run package` to create all four ZIPs and SHA-256 checksums in `releases/`, or build one platform below.
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- Universal · `npm run package:universal`
 
 After packaging, run `npm run test:packages` to check the ZIPs, installation and overwrite protection.
 
@@ -108,6 +112,10 @@ Stop the server and close Creator. Back up your extension and project settings, 
 | Cursor, Windsurf, Trae CN, VS Code, Kiro, Qoder, Devin, Codex CLI | Add the server to an existing configuration file or copy the entry for a manual merge |
 | Claude CLI, Gemini CLI | Select user or project scope and run the generated command in your terminal |
 | Other Streamable HTTP clients | Add an HTTP server with the full `/mcp` address from the panel |
+
+Automatic setup only manages unchanged entries created by this project. Older or manually edited entries are preserved. Check their addresses or add a new entry with the project name suggested in the panel.
+
+If `settings/tool-manager.json` is invalid, all tools start disabled. Select the tools you need in Tools. The first save creates a `.bak` copy of the original in the same folder.
 
 <details>
 <summary>Manual setup · Cursor JSON / Codex TOML</summary>
@@ -213,7 +221,7 @@ Use **Quick setup → Automatic** for existing client files or **Manual** for CL
 | `npm run test:regression` | Check component knowledge and type parsing |
 | `npm run docs:tools` | Regenerate the tool reference after building |
 
-Run `npm run test:online` only in a disposable test project. It changes the active scene in a running editor. Set `MCP_PORT` to select a different port.
+Run `npm run test:online` only in a disposable test project. It changes the active scene in a running editor. Open a saved test scene containing a Canvas. Set `MCP_PORT` to choose the port and `MCP_EXPECTED_PROJECT` to the absolute project path to guard against changes to another project.
 
 [Extension entry](source/main.ts) · [MCP transport](source/mcp-server.ts) · [Tool registry](source/tools/cocos/cocos-tools.ts) · [Panel](source/panels/default/index.ts)
 

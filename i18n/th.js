@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "ลบทั้งหมด",
     "auto_config_note": "คลิกปุ่มเพื่อแก้ไขไฟล์กำหนดค่าโดยอัตโนมัติ (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "กำหนดค่าแล้ว",
+    "profile_recovery": "การตั้งค่าไม่ถูกต้อง ปิดเครื่องมือทั้งหมดแล้ว โปรดเลือกใหม่ ระบบจะสำรองไฟล์ต้นฉบับเมื่อบันทึกครั้งแรก",
+    "config_unmanaged": "ไม่ได้จัดการ · ป้องกันแล้ว",
     "not_configured": "ยังไม่ได้กำหนดค่า",
     "auto_config_btn": "กำหนดค่าอัตโนมัติ",
     "delete_btn": "ลบ",

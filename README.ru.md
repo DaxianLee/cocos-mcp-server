@@ -39,11 +39,12 @@ vberAI Cocos MCP подключает ассистента к открытому
 
 Скачайте ZIP для своей системы из [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) или соберите его командой `npm run package`. Все зависимости включены. Для установки не нужны npm и скрипты.
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| Универсальный | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. Откройте проект в Dashboard и выберите **Extension → Extension Manager**.
    - **Импорт папки.** Распакуйте ZIP в отдельную папку. Нажмите стрелку рядом с Import в левом верхнем углу, выберите **Import Extension Folder** и укажите папку, в которой непосредственно лежит `package.json`.
@@ -75,11 +76,12 @@ npm run package
 
 Команда `npm ci` устанавливает зафиксированные версии. Для добавления или обновления зависимостей используйте `npm install`.
 
-В каталоге расширения выполните `npm run package`, чтобы создать три ZIP и контрольные суммы SHA-256 в `releases/`, или выберите одну платформу.
+В каталоге расширения выполните `npm run package`, чтобы создать четыре ZIP и контрольные суммы SHA-256 в `releases/`, или выберите одну платформу.
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- Универсальный · `npm run package:universal`
 
 После сборки выполните `npm run test:packages` для проверки архивов, установки и защиты от перезаписи.
 
@@ -89,6 +91,10 @@ npm run package
    - **Запустить сервер** → `http://127.0.0.1:3000/mcp`. Если порт занят, используйте адрес из панели.
    - **Быстрая настройка** → Cursor, Windsurf, Trae CN, VS Code, Kiro, Qoder, Devin, Codex CLI.
 2. **Ручная настройка (Claude CLI + Gemini CLI)** → Claude CLI, Gemini CLI.
+
+Автоматическая настройка управляет только неизменёнными записями этого проекта. Старые и отредактированные вручную записи сохраняются. Проверьте их адреса или добавьте запись с именем, предложенным на панели.
+
+Если файл `settings/tool-manager.json` повреждён, все инструменты отключаются. Выберите их заново. При первом сохранении в той же папке появится резервная копия с расширением `.bak`.
 
 <details>
 <summary>Streamable HTTP · Cursor JSON / Codex TOML</summary>

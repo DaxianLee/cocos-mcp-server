@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "全部删除",
     "auto_config_note": "选择已安装的客户端，将当前服务添加到已有的配置文件中。",
     "configured": "已配置",
+    "profile_recovery": "工具配置损坏，所有工具已停用。请在工具管理中重新选择。首次保存时会备份原文件。",
+    "config_unmanaged": "非本项目管理，已保护",
     "not_configured": "未配置",
     "auto_config_btn": "添加配置",
     "delete_btn": "移除配置",

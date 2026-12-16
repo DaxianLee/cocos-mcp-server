@@ -1,5 +1,5 @@
 import { MCPServer } from './mcp-server';
-import { checkForUpdate } from './update-checker';
+import { checkForUpdate, cancelUpdate, cancelAllUpdates } from './update-checker';
 import { readSettings, saveSettings, normalizeSettings } from './settings';
 import { MCPServerSettings } from './types';
 import { ToolManager } from './tools/tool-manager';
@@ -75,6 +75,7 @@ export const methods: { [key: string]: (...any: any) => any } = {
 
     startServer,
     checkUpdate: checkForUpdate,
+    cancelUpdate,
 
     stopServer() {
         portFallbackNotice = null;
@@ -284,8 +285,7 @@ export const methods: { [key: string]: (...any: any) => any } = {
      */
     getDefaultServerName() {
         try {
-            const settings = mcpServer ? mcpServer.getSettings() : readSettings();
-            return MCPConfigManager.defaultServerName(Editor.Project.path, settings.activePort ?? settings.port);
+            return MCPConfigManager.defaultServerName(Editor.Project.path);
         } catch (error: any) {
             console.error('[MCP插件] getDefaultServerName failed:', error?.message || error);
             return MCPConfigManager.projectServerName(Editor.Project.path);
@@ -422,9 +422,9 @@ export const methods: { [key: string]: (...any: any) => any } = {
      * @en Remove MCP server from all IDE clients
      * @zh 从所有IDE客户端删除MCP服务器
      */
-    async removeFromAllClients(serverName: string) {
+    async removeFromAllClients(serverName: string, confirmed: ClientType[]) {
         try {
-            const results = MCPConfigManager.removeFromAllClients(serverName);
+            const results = MCPConfigManager.removeFromAllClients(serverName, confirmed);
 
             const formattedResults: Record<string, any> = {};
             for (const [clientType, result] of results.entries()) {
@@ -517,6 +517,7 @@ export function load() {
 }
 
 export function unload() {
+    cancelAllUpdates();
     if (prefabTimer) clearTimeout(prefabTimer);
     destroyVersionDetector();
     destroyPrefabLoader();

@@ -2,7 +2,7 @@
     "$schema": "./@types/schema/package/index.json",
     "package_version": 2,
     "name": "cocos-mcp-server",
-    "version": "1.8.6",
+    "version": "1.8.7",
     "author": "LiDaxian",
     "editor": ">=3.8.0",
     "scripts": {
@@ -15,6 +15,7 @@
         "test:regression": "node test-cases/test-regression.mjs",
         "docs:tools": "node scripts/tool-reference.js",
         "package": "node scripts/package.mjs all",
+        "package:universal": "node scripts/package.mjs universal",
         "package:windows": "node scripts/package.mjs windows",
         "package:linux": "node scripts/package.mjs linux",
         "package:macos": "node scripts/package.mjs macos",
@@ -75,6 +76,11 @@
             }
         ],
         "messages": {
+            "cancel-update": {
+                "methods": [
+                    "cancelUpdate"
+                ]
+            },
             "check-update": {
                 "methods": [
                     "checkUpdate"

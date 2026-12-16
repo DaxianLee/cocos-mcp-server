@@ -633,6 +633,10 @@ class MCPServer {
             try {
                 const body = Buffer.concat(chunks).toString();
                 const message = JSON.parse(body);
+                const stream = sessionId && this.clients.get(sessionId);
+                if (stream && (message === null || message === void 0 ? void 0 : message.jsonrpc) === '2.0' && typeof message.method === 'string') {
+                    stream.lastActivity = new Date();
+                }
                 const response = await this.handleMessage(message);
                 // Streamable HTTP: standard JSON response
                 const isNotification = message.method && (message.id === undefined || message.id === null);
@@ -783,12 +787,19 @@ class MCPServer {
         return !req.headers['sec-fetch-site'] || ['none', 'same-origin'].includes(String(req.headers['sec-fetch-site']));
     }
     async handleStreamingConnection(req, res) {
-        if (this.clients.size >= this.settings.maxConnections) {
+        var _a;
+        const sessionId = this.getSessionId(req) || (0, uuid_1.v4)();
+        const previous = this.clients.get(sessionId);
+        if (previous) {
+            if (previous.heartbeatTimer)
+                clearInterval(previous.heartbeatTimer);
+            (_a = previous.response) === null || _a === void 0 ? void 0 : _a.end();
+        }
+        else if (this.clients.size >= this.settings.maxConnections) {
             res.writeHead(503);
             res.end(JSON.stringify({ error: 'Maximum streaming connections reached' }));
             return;
         }
-        const sessionId = this.getSessionId(req) || (0, uuid_1.v4)();
         // Set streaming headers
         res.writeHead(200, {
             'Content-Type': 'text/event-stream',

@@ -39,11 +39,12 @@ Envie de changer le décor sans déplacer les boutons ? Importez un PSD, une maq
 
 Téléchargez le ZIP de votre système depuis [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) ou créez-le avec `npm run package`. Les dépendances sont incluses. L’installation ne nécessite ni npm ni script.
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| Universel | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. Ouvrez le projet dans Dashboard, puis choisissez **Extension → Extension Manager**.
    - **Importer un dossier.** Extrayez le ZIP dans un dossier dédié. En haut à gauche, ouvrez la flèche à côté d’Import, choisissez **Import Extension Folder** et sélectionnez le dossier contenant directement `package.json`.
@@ -75,11 +76,12 @@ npm run package
 
 Utilisez `npm ci` pour les versions verrouillées ou `npm install` pour ajouter ou mettre à jour une dépendance.
 
-Exécutez `npm run package` dans le dossier de l’extension pour créer les trois ZIP et leurs empreintes SHA-256 dans `releases/`, ou choisissez une plateforme.
+Exécutez `npm run package` dans le dossier de l’extension pour créer les quatre ZIP et leurs empreintes SHA-256 dans `releases/`, ou choisissez une plateforme.
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- Universel · `npm run package:universal`
 
 Après la création des archives, lancez `npm run test:packages` pour vérifier les ZIP, l’installation et la protection de la version précédente.
 
@@ -89,6 +91,10 @@ Après la création des archives, lancez `npm run test:packages` pour vérifier 
    - **Démarrer le serveur** → `http://127.0.0.1:3000/mcp`. Si le port est occupé, utilisez l’adresse affichée dans le panneau.
    - **Config rapide** → Cursor, Windsurf, Trae CN, VS Code, Kiro, Qoder, Devin, Codex CLI.
 2. **Config manuelle (Claude CLI + Gemini CLI)** → Claude CLI, Gemini CLI.
+
+La configuration automatique gère uniquement les entrées créées par ce projet et restées intactes. Les entrées anciennes ou modifiées à la main sont conservées. Vérifiez leurs adresses ou ajoutez une entrée avec le nom proposé dans le panneau.
+
+Si `settings/tool-manager.json` est invalide, tous les outils sont désactivés. Sélectionnez-les à nouveau. Le premier enregistrement crée une copie `.bak` dans le même dossier.
 
 <details>
 <summary>Streamable HTTP · Cursor JSON / Codex TOML</summary>

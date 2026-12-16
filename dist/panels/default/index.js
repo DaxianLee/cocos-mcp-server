@@ -149,8 +149,20 @@ module.exports = Editor.Panel.define({
                     const update = (0, vue_1.ref)();
                     const updateDialog = (0, vue_1.ref)();
                     const updateSaveFailed = (0, vue_1.ref)(false);
+                    let pendingCheck;
+                    let sequence = 0;
+                    const cancelCheck = () => {
+                        if (!pendingCheck)
+                            return;
+                        const { id } = pendingCheck;
+                        pendingCheck = undefined;
+                        checking.value = false;
+                        void rpc('cancel-update', id).catch(() => { });
+                    };
                     const setAutoCheck = (enabled) => {
                         autoCheck.value = enabled;
+                        if (!enabled && !(pendingCheck === null || pendingCheck === void 0 ? void 0 : pendingCheck.manual))
+                            cancelCheck();
                         updateSaveFailed.value = !panelI18n.savePreferences({ autoCheck: enabled });
                     };
                     const skipUpdate = () => {
@@ -164,22 +176,23 @@ module.exports = Editor.Panel.define({
                         var _a, _b, _c;
                         if (checking.value || (!manual && !autoCheck.value))
                             return;
+                        const request = { id: [process.pid, Date.now(), ++sequence].join('-'), manual };
+                        pendingCheck = request;
                         checking.value = true;
                         update.value = undefined;
                         if (manual && !((_a = updateDialog.value) === null || _a === void 0 ? void 0 : _a.open))
                             (_b = updateDialog.value) === null || _b === void 0 ? void 0 : _b.showModal();
                         let result;
                         try {
-                            result = await rpc('check-update', language.value, manual);
+                            result = await rpc('check-update', language.value, manual, request.id);
                         }
                         catch (_d) {
                             result = { status: 'error' };
                         }
-                        finally {
-                            checking.value = false;
-                        }
-                        if (closed)
+                        if (closed || pendingCheck !== request)
                             return;
+                        pendingCheck = undefined;
+                        checking.value = false;
                         update.value = result;
                         if (!manual && autoCheck.value && result.status === 'available' &&
                             panelI18n.readPreferences().skippedVersion !== result.latestVersion) {
@@ -204,6 +217,7 @@ module.exports = Editor.Panel.define({
                         maxConnections: 10,
                         allowLanAccess: false
                     });
+                    const recovering = (0, vue_1.ref)(false);
                     const availableTools = (0, vue_1.ref)([]);
                     const search = (0, vue_1.ref)('');
                     const filteredTools = (0, vue_1.computed)(() => {
@@ -241,7 +255,7 @@ module.exports = Editor.Panel.define({
                     // 开了局域网访问时，别人要用的地址。IP 只在这里算一次展示用 ——
                     // 写进 AI 客户端配置的仍然是上面的 127.0.0.1，那是本机自己连自己。
                     const lanUrl = (0, vue_1.computed)(() => {
-                        if (!settings.value.allowLanAccess)
+                        if (!serverRunning.value || !settings.value.allowLanAccess)
                             return '';
                         const ip = getLanAddress();
                         return ip ? `http://${ip}:${activePort.value || settings.value.port}/mcp` : '';
@@ -261,23 +275,43 @@ module.exports = Editor.Panel.define({
                     const serverError = (0, vue_1.ref)('');
                     const copied = (0, vue_1.ref)(null);
                     let copyTimer;
+                    let statusRequest = 0;
                     const refreshStatus = async (initial = false) => {
+                        const request = ++statusRequest;
                         try {
                             const state = await rpc('get-server-status');
+                            if (closed || request !== statusRequest)
+                                return;
+                            if (typeof (state === null || state === void 0 ? void 0 : state.running) !== 'boolean' || (state.running && (!Number.isInteger(state.port) || state.port < 1 || state.port > 65535))) {
+                                throw new Error('Invalid server status');
+                            }
                             serverRunning.value = state.running;
                             connectedClients.value = state.clients;
                             activePort.value = state.port;
                             portFallback.value = state.portFallback;
                             const nextUrl = state.running ? configServerUrl.value : '';
-                            if (nextUrl !== httpUrl.value && copied.value === httpUrl.value)
-                                copied.value = null;
+                            if (nextUrl !== httpUrl.value) {
+                                clearCommands();
+                                if (copied.value === httpUrl.value)
+                                    copied.value = null;
+                            }
                             httpUrl.value = nextUrl;
                             serverConnectionError.value = false;
                             if (initial)
                                 settings.value = Object.assign(Object.assign({}, settings.value), state.settings);
                         }
                         catch (_a) {
+                            if (closed || request !== statusRequest)
+                                return;
                             serverConnectionError.value = true;
+                            serverRunning.value = false;
+                            connectedClients.value = 0;
+                            activePort.value = 0;
+                            portFallback.value = null;
+                            if (copied.value === httpUrl.value)
+                                copied.value = null;
+                            clearCommands();
+                            httpUrl.value = '';
                         }
                     };
                     const saveSettings = async () => {
@@ -330,8 +364,10 @@ module.exports = Editor.Panel.define({
                     };
                     const loadToolManagerState = async () => {
                         const state = await rpc('getToolManagerState');
-                        if (state === null || state === void 0 ? void 0 : state.success)
+                        if (state === null || state === void 0 ? void 0 : state.success) {
                             availableTools.value = state.availableTools;
+                            recovering.value = !!state.recovering;
+                        }
                     };
                     const setTools = async (enabled, tool) => {
                         try {
@@ -365,7 +401,10 @@ module.exports = Editor.Panel.define({
                     };
                     const loadConfigStatus = async () => {
                         try {
-                            const result = await Editor.Message.request('cocos-mcp-server', 'get-config-status', configServerName.value);
+                            const name = configServerName.value;
+                            const result = await rpc('get-config-status', name);
+                            if (closed || name !== configServerName.value)
+                                return;
                             if (result && result.success) {
                                 // 分离自动配置和手动配置的客户端
                                 ideClients.value = result.clients.filter((c) => c.isAutoConfig);
@@ -380,7 +419,16 @@ module.exports = Editor.Panel.define({
                             addLog(t('log_load_config_failed', error), 'error');
                         }
                     };
+                    let commandRequest = 0;
+                    const clearCommands = () => {
+                        commandRequest++;
+                        cliCommands.value = { claude: '', gemini: '' };
+                    };
                     const refreshCLICommands = async () => {
+                        clearCommands();
+                        if (!serverRunning.value)
+                            return;
+                        const request = commandRequest;
                         try {
                             const serverConfig = {
                                 serverName: configServerName.value,
@@ -388,6 +436,8 @@ module.exports = Editor.Panel.define({
                                 scope: cliScope.value
                             };
                             const result = await Editor.Message.request('cocos-mcp-server', 'generate-cli-commands', serverConfig);
+                            if (closed || request !== commandRequest)
+                                return;
                             if (result && result.success) {
                                 cliCommands.value = result.commands;
                             }
@@ -398,6 +448,8 @@ module.exports = Editor.Panel.define({
                         }
                     };
                     const addToClient = async (clientId) => {
+                        if (!serverRunning.value)
+                            return;
                         try {
                             const serverConfig = {
                                 serverName: configServerName.value,
@@ -421,9 +473,22 @@ module.exports = Editor.Panel.define({
                             Editor.Dialog.error(t('quick_config_dialog_title'), { detail: (error === null || error === void 0 ? void 0 : error.message) || String(error) });
                         }
                     };
+                    const confirmRemoval = async (name, clients) => {
+                        if (!clients.length)
+                            return false;
+                        const choice = await Editor.Dialog.warn(t('confirm_delete'), {
+                            detail: [name, ...clients.map(c => c.clientName + ' · ' + c.configPath)].join('\n'),
+                            buttons: [t('delete_btn'), t('cancel')], default: 1, cancel: 1
+                        });
+                        return !closed && choice.response === 0 && name === configServerName.value;
+                    };
                     const removeFromClient = async (clientId) => {
                         try {
-                            const result = await Editor.Message.request('cocos-mcp-server', 'remove-from-client', clientId, configServerName.value);
+                            const name = configServerName.value;
+                            const selected = ideClients.value.filter(c => c.clientType === clientId && c.exists);
+                            if (!await confirmRemoval(name, selected))
+                                return;
+                            const result = await rpc('remove-from-client', clientId, name);
                             if (result && result.success) {
                                 addLog(formatConfigResultMessage(result), 'success');
                                 await loadConfigStatus();
@@ -441,6 +506,8 @@ module.exports = Editor.Panel.define({
                         }
                     };
                     const addToAllIDE = async () => {
+                        if (!serverRunning.value)
+                            return;
                         try {
                             const serverConfig = {
                                 serverName: configServerName.value,
@@ -462,7 +529,11 @@ module.exports = Editor.Panel.define({
                     };
                     const removeFromAllIDE = async () => {
                         try {
-                            const result = await Editor.Message.request('cocos-mcp-server', 'remove-from-all-clients', configServerName.value);
+                            const name = configServerName.value;
+                            const selected = ideClients.value.filter(c => c.exists);
+                            if (!await confirmRemoval(name, selected))
+                                return;
+                            const result = await rpc('remove-from-all-clients', name, selected.map(c => c.clientType));
                             if (result && result.success) {
                                 for (const [clientType, item] of Object.entries(result.results)) {
                                     const message = typeof item === 'string' ? item : formatConfigResultMessage(item);
@@ -477,12 +548,16 @@ module.exports = Editor.Panel.define({
                         }
                     };
                     const copyClientConfig = async (clientType) => {
+                        if (!serverRunning.value)
+                            return;
                         try {
                             const serverConfig = {
                                 serverName: configServerName.value,
                                 serverUrl: configServerUrl.value
                             };
                             const result = await Editor.Message.request('cocos-mcp-server', 'generate-client-config', clientType, serverConfig);
+                            if (closed || serverConfig.serverUrl !== httpUrl.value || serverConfig.serverName !== configServerName.value)
+                                return;
                             if (result && result.success) {
                                 await navigator.clipboard.writeText(result.content);
                                 addLog(t('log_copied_config', clientType), 'success');
@@ -497,6 +572,8 @@ module.exports = Editor.Panel.define({
                         }
                     };
                     const copyCLICommand = async (cli) => {
+                        if (!serverRunning.value || !cliCommands.value[cli])
+                            return;
                         try {
                             await navigator.clipboard.writeText(cliCommands.value[cli]);
                             addLog(t('log_copied_command', cli), 'success');
@@ -522,9 +599,11 @@ module.exports = Editor.Panel.define({
                         }
                     };
                     // 监听cliScope变化，自动刷新CLI命令
-                    (0, vue_1.watch)([cliScope, configServerUrl], () => {
+                    (0, vue_1.watch)([cliScope, configServerName, httpUrl], () => {
                         if (activeTab.value === 'config')
                             void refreshCLICommands();
+                        else
+                            clearCommands();
                     });
                     // Profiles can be edited in a separate Creator panel.
                     const refreshTools = () => {
@@ -553,18 +632,19 @@ module.exports = Editor.Panel.define({
                     });
                     (0, vue_1.onUnmounted)(() => {
                         closed = true;
+                        cancelCheck();
                         window.removeEventListener('focus', refreshTools);
                         root.removeEventListener('focusin', refreshOnPanelEntry);
                         clearInterval(poll);
                         clearTimeout(copyTimer);
                     });
                     return {
-                        autoCheck, setAutoCheck, checking, checkUpdates, update, updateDialog, skipUpdate, updateSaveFailed,
+                        autoCheck, setAutoCheck, checking, checkUpdates, cancelCheck, update, updateDialog, skipUpdate, updateSaveFailed,
                         t, brandIcon, serverArt, studioImages, email, wechatImage, language, localeOptions, panelDir, onLangChange, openExternalUrl, currentPluginVersion,
-                        activeTab, switchTab, serverRunning, serverStatus, serverError, changeServer,
+                        activeTab, switchTab, serverRunning, serverConnectionError, serverStatus, serverError, changeServer,
                         connectedClients, httpUrl, copyText, copied, isProcessing, settings, settingsChanged,
                         search, filteredTools, openManager, configMode, adjust,
-                        availableTools, setTools, totalTools, enabledTools, portFallback, lanUrl,
+                        recovering, availableTools, setTools, totalTools, enabledTools, portFallback, lanUrl,
                         configServerName, configServerUrl, cliScope, ideClients, cliCommands, configLogs,
                         loadConfigStatus, refreshCLICommands, addToClient, removeFromClient, addToAllIDE,
                         removeFromAllIDE, copyClientConfig, copyCLICommand, openConfigFile

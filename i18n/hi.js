@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "सभी हटाएँ",
     "auto_config_note": "कॉन्फ़िग फ़ाइलें स्वतः संशोधित करने के लिए बटन दबाएँ (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "कॉन्फ़िगर किया गया",
+    "profile_recovery": "टूल सेटिंग अमान्य हैं। सभी टूल बंद हैं। उन्हें दोबारा चुनें। पहली बार सहेजने पर मूल फ़ाइल का बैकअप बनेगा।",
+    "config_unmanaged": "प्रबंधन से बाहर · सुरक्षित",
     "not_configured": "कॉन्फ़िगर नहीं किया गया",
     "auto_config_btn": "स्वतः कॉन्फ़िग",
     "delete_btn": "हटाएँ",

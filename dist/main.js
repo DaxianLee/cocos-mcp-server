@@ -77,6 +77,7 @@ exports.methods = {
     },
     startServer,
     checkUpdate: update_checker_1.checkForUpdate,
+    cancelUpdate: update_checker_1.cancelUpdate,
     stopServer() {
         portFallbackNotice = null;
         mcpServer === null || mcpServer === void 0 ? void 0 : mcpServer.stop();
@@ -264,10 +265,8 @@ exports.methods = {
      * @zh 本项目一键配置默认使用的条目名 (按项目命名；旧版已配好的 'cocos-creator' 沿用)
      */
     getDefaultServerName() {
-        var _a;
         try {
-            const settings = mcpServer ? mcpServer.getSettings() : (0, settings_1.readSettings)();
-            return mcp_config_manager_1.MCPConfigManager.defaultServerName(Editor.Project.path, (_a = settings.activePort) !== null && _a !== void 0 ? _a : settings.port);
+            return mcp_config_manager_1.MCPConfigManager.defaultServerName(Editor.Project.path);
         }
         catch (error) {
             console.error('[MCP插件] getDefaultServerName failed:', (error === null || error === void 0 ? void 0 : error.message) || error);
@@ -402,9 +401,9 @@ exports.methods = {
      * @en Remove MCP server from all IDE clients
      * @zh 从所有IDE客户端删除MCP服务器
      */
-    async removeFromAllClients(serverName) {
+    async removeFromAllClients(serverName, confirmed) {
         try {
-            const results = mcp_config_manager_1.MCPConfigManager.removeFromAllClients(serverName);
+            const results = mcp_config_manager_1.MCPConfigManager.removeFromAllClients(serverName, confirmed);
             const formattedResults = {};
             for (const [clientType, result] of results.entries()) {
                 const clientName = mcp_client_configs_1.MCP_CLIENTS[clientType].name;
@@ -499,6 +498,7 @@ function load() {
         void startServer();
 }
 function unload() {
+    (0, update_checker_1.cancelAllUpdates)();
     if (prefabTimer)
         clearTimeout(prefabTimer);
     (0, version_detector_1.destroyVersionDetector)();

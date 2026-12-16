@@ -39,11 +39,12 @@ Muốn đổi chủ đề mà vẫn giữ vị trí các nút? Nhập PSD, thi�
 
 Tải ZIP cho hệ điều hành của bạn từ [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) hoặc tạo bằng `npm run package` bên dưới. Gói đã có đủ thư viện chạy, không cần npm hay tập lệnh cài đặt.
 
-| OS | ZIP · v1.8.6 |
+| OS | ZIP · v1.8.7 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.6-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.6-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.6-macos.zip` |
+| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
+| Đa nền tảng | `cocos-mcp-server-1.8.7-universal.zip` |
 
 1. Mở dự án trong Dashboard rồi chọn **Extension → Extension Manager**.
    - **Nhập thư mục.** Giải nén ZIP vào một thư mục riêng. Nhấn mũi tên cạnh Import ở góc trên bên trái, chọn **Import Extension Folder** rồi chọn thư mục chứa trực tiếp `package.json`.
@@ -75,11 +76,12 @@ npm run package
 
 Dùng `npm ci` để cài các phiên bản đã khóa hoặc `npm install` để thêm hay cập nhật thư viện.
 
-Chạy `npm run package` trong thư mục tiện ích để tạo ba ZIP và mã kiểm tra SHA-256 trong `releases/`, hoặc chọn từng nền tảng.
+Chạy `npm run package` trong thư mục tiện ích để tạo bốn ZIP và mã kiểm tra SHA-256 trong `releases/`, hoặc chọn từng nền tảng.
 
 - [Windows](scripts/package-windows.ps1) · `npm run package:windows`
 - [Linux](scripts/package-linux.sh) · `npm run package:linux`
 - [macOS](scripts/package-macos.sh) · `npm run package:macos`
+- Đa nền tảng · `npm run package:universal`
 
 Sau khi đóng gói, chạy `npm run test:packages` để kiểm tra ZIP, cài đặt và bảo vệ bản cũ.
 
@@ -89,6 +91,10 @@ Sau khi đóng gói, chạy `npm run test:packages` để kiểm tra ZIP, cài �
    - **Khởi động máy chủ** → `http://127.0.0.1:3000/mcp`. Nếu cổng đang được sử dụng, hãy dùng địa chỉ hiển thị trên bảng.
    - **Cấu hình nhanh** → Cursor, Windsurf, Trae CN, VS Code, Kiro, Qoder, Devin, Codex CLI.
 2. **Cấu hình thủ công (Claude CLI + Gemini CLI)** → Claude CLI, Gemini CLI.
+
+Cấu hình tự động chỉ quản lý các mục do dự án này tạo và chưa bị chỉnh sửa. Các mục cũ hoặc đã sửa thủ công vẫn được giữ lại. Kiểm tra địa chỉ hoặc thêm mục mới với tên dự án được đề xuất trong bảng điều khiển.
+
+Nếu `settings/tool-manager.json` không hợp lệ, mọi công cụ sẽ bị tắt. Hãy chọn lại các công cụ cần dùng. Lần lưu đầu tiên sẽ tạo bản sao `.bak` của tệp gốc trong cùng thư mục.
 
 <details>
 <summary>Streamable HTTP · Cursor JSON / Codex TOML</summary>

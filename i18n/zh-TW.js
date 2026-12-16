@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "全部刪除",
     "auto_config_note": "點擊按鈕將自動修改設定檔（包括 Cursor、Windsurf、Trae、Codex CLI）",
     "configured": "已設定",
+    "profile_recovery": "工具設定損毀，所有工具已停用。請在工具管理中重新選取。首次儲存時會備份原始檔案。",
+    "config_unmanaged": "非此專案管理，已保護",
     "not_configured": "未設定",
     "auto_config_btn": "自動設定",
     "delete_btn": "刪除",

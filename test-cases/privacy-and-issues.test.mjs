@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -221,4 +221,64 @@ test('batch suggestions keep the MCP text block valid JSON after repeated operat
         assert(result.success);
         if (id === 3) assert.match(result.batchHint, /batch_modify/);
     }
+});
+
+test('a log tail starting inside a multi-line key masks the entire fragment', async t => {
+    const { project, call, marker } = fixture(t);
+    const file = join(project, 'temp/logs/project.log');
+    mkdirSync(join(project, 'temp/logs'), { recursive: true });
+    for (const lines of [2, 4000]) {
+        const block = '-----BEGIN PRIVATE KEY-----\n' + ('chunk line ' + marker + '\n').repeat(lines);
+        const suffix = 'first\n' + marker + '\n-----END PRIVATE KEY-----\n[INFO] visible output\n';
+        writeFileSync(file, block + suffix + ' '.repeat(1024 * 1024 - suffix.length));
+        const result = await call('editor', { action: 'console_logs' });
+        assert.match(JSON.stringify(result), /visible output/);
+    }
+});
+
+test('profile import, persistence and recovery are transactional and fail closed', t => {
+    const { project } = fixture(t);
+    const { ToolManager } = require('../dist/tools/tool-manager');
+    const m = new ToolManager();
+    const active = m.getCurrentConfiguration();
+    const file = join(project, 'settings/tool-manager.json');
+    const before = readFileSync(file, 'utf8');
+    const row = active.tools[0];
+    for (const tools of [[null], [], [{ ...row, name: 'not-a-tool' }], [{ ...row, category: 'unknown' }], [{ ...row, enabled: 'false' }], [row, row]]) {
+        assert.throws(() => m.importConfiguration(JSON.stringify({ ...active, tools })));
+    }
+    assert.throws(() => m.updateToolStatusBatch(active.id, [{ ...row, enabled: false }, { ...row, name: 'not-a-tool' }]));
+    assert.equal(m.getCurrentConfiguration().tools[0].enabled, true);
+    assert.equal(readFileSync(file, 'utf8'), before);
+    const added = m.importConfiguration(JSON.stringify({ ...active, extra: 'test-only', tools: [{ ...row, extra: 'test-only' }] }));
+    assert.doesNotMatch(m.exportConfiguration(added.id), /test-only/);
+    const broken = JSON.stringify({ currentConfigId: active.id, configurations: [{ ...active, tools: [null] }] });
+    writeFileSync(file, broken);
+    const recovery = new ToolManager();
+    assert.equal(recovery.getToolManagerState().recovering, true);
+    assert.deepEqual(recovery.getEnabledTools(), []);
+    assert.equal(readFileSync(file, 'utf8'), broken);
+    recovery.updateToolStatus(recovery.getCurrentConfiguration().id, row.category, row.name, true);
+    assert.equal(new ToolManager().getEnabledTools().length, 1);
+    const folder = join(project, 'settings');
+    const copy = require('node:fs').readdirSync(folder).find(name => name.endsWith('.bak'));
+    assert.equal(readFileSync(join(folder, copy), 'utf8'), broken);
+});
+
+test('console clear never returns discarded text or an unfinished key spanning multiple chunks', async t => {
+    const { project, call, marker } = fixture(t);
+    global.Editor.Message.send = () => {};
+    const file = join(project, 'temp/logs/project.log');
+    mkdirSync(join(project, 'temp/logs'), { recursive: true });
+    writeFileSync(file, 'before ' + marker + ' -----BEGIN PRIVATE');
+    assert((await call('editor', { action: 'console_clear' })).success);
+    appendFileSync(file, ' KEY-----\n' + marker + '\n-----END PRIVATE KEY-----\n[INFO] visible\n');
+    const result = await call('editor', { action: 'console_logs' });
+    assert.match(JSON.stringify(result), /visible/);
+    appendFileSync(file, '-----BEGIN RSA PRIVATE KEY-----\n' + 'padding\n'.repeat(17000));
+    assert((await call('editor', { action: 'console_clear' })).success);
+    appendFileSync(file, marker + '\n');
+    assert((await call('editor', { action: 'console_logs' })).success);
+    appendFileSync(file, '-----END RSA PRIVATE KEY-----\n[INFO] restored\n');
+    assert.match(JSON.stringify(await call('editor', { action: 'console_logs' })), /restored/);
 });

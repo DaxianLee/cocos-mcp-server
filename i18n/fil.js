@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "Alisin Lahat",
     "auto_config_note": "I-click ang button upang awtomatikong baguhin ang mga config file (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "Naka-configure",
+    "profile_recovery": "Hindi wasto ang mga setting. Naka-off ang lahat ng tool. Piliin muli ang mga ito. Sa unang pag-save, may gagawing kopya ng orihinal na file.",
+    "config_unmanaged": "Hindi pinamamahalaan · protektado",
     "not_configured": "Hindi Naka-configure",
     "auto_config_btn": "Awtomatikong Config",
     "delete_btn": "Tanggalin",

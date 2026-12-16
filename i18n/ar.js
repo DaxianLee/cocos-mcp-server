@@ -125,6 +125,8 @@ module.exports = {
     "remove_all": "إزالة الكل",
     "auto_config_note": "انقر لتعديل ملفات التكوين تلقائيًا (Cursor, Windsurf, Trae, Codex CLI)",
     "configured": "مُعدّ",
+    "profile_recovery": "إعدادات الأدوات غير صالحة. عُطّلت جميع الأدوات. أعد اختيارها في الأدوات. سيُنسخ الملف الأصلي احتياطيًا عند أول حفظ.",
+    "config_unmanaged": "غير مُدار · محمي",
     "not_configured": "غير مُعدّ",
     "auto_config_btn": "إعداد تلقائي",
     "delete_btn": "حذف",
