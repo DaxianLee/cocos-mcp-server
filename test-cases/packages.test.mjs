@@ -57,7 +57,9 @@ for (const platform of [...systems, 'universal']) {
         for (const target of targets) await t.test(target + ' installer rejects non-projects and protects existing copies', t => {
             const windows = target === 'windows';
             const installer = script(target);
-            assert.deepEqual(read(files, installer), readFileSync(join(root, 'scripts', windows ? 'install-windows.ps1' : 'install.sh')));
+            // Git checks out .ps1 as CRLF, while package.mjs always writes LF to the ZIP.
+            const source = readFileSync(join(root, 'scripts', windows ? 'install-windows.ps1' : 'install.sh'), 'utf8');
+            assert.deepEqual(read(files, installer), Buffer.from(source.replace(/\r\n/g, '\n')));
             const command = windows ? (process.platform === 'win32' ? 'powershell.exe' : 'pwsh') : 'bash';
             if (spawnSync(command, windows ? ['-NoProfile', '-Command', 'exit 0'] : ['--version']).error?.code === 'ENOENT') {
                 t.skip(command + ' unavailable on this host');

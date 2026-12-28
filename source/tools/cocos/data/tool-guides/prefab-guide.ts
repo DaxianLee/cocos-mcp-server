@@ -87,8 +87,8 @@ export const prefabGuide: ToolGuide = {
                 prefabPath: { type: 'string', req: true, desc: 'Prefab path' }
             },
             notes: [
-                'Saves current scene internally. Use edit_exit to return.',
-                'In edit mode, scene root is still cc.Scene; check child "should_hide_in_hierarchy" to detect mode.'
+                'Start from a saved scene. Use edit_exit to restore that same scene.',
+                'Check cocos_scene query_mode. Continue only after a successful, verified switch.'
             ],
             example: { input: { action: 'edit_enter', prefabPath: 'db://assets/prefabs/Button.prefab' } },
             see: ['prefab.edit_save', 'prefab.edit_exit']
@@ -96,14 +96,14 @@ export const prefabGuide: ToolGuide = {
         edit_save: {
             desc: 'Save changes in prefab edit mode',
             params: {
-                prefabPath: { type: 'string', req: true, desc: 'Prefab path (must match edit_enter)' }
+                prefabPath: { type: 'string', desc: 'Defaults to the active edit_enter path and must match it' }
             },
             example: { input: { action: 'edit_save', prefabPath: 'db://assets/prefabs/Button.prefab' } }
         },
         edit_exit: {
             desc: 'Exit prefab edit mode (restores previous scene)',
             params: {
-                prefabPath: { type: 'string', req: true, desc: 'Prefab path' }
+                prefabPath: { type: 'string', desc: 'Defaults to the active edit_enter path and must match it' }
             },
             notes: ['Always call edit_save before edit_exit if changes were made'],
             example: { input: { action: 'edit_exit', prefabPath: 'db://assets/prefabs/Button.prefab' } },

@@ -52,12 +52,12 @@ Need a new theme without rebuilding the menu? Bring a PSD, a Figma design or an 
 
 Download the ZIP for your OS from [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) or build it with `npm run package` below. Runtime dependencies are bundled. No npm or installer script is required.
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| Universal | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| Universal | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. Open your project in Dashboard and choose **Extension → Extension Manager**.
    - **Install from a folder.** Extract the ZIP into its own folder. Open the arrow next to Import in the upper left, choose **Import Extension Folder** and select the folder directly containing `package.json`.

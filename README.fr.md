@@ -47,12 +47,12 @@ Envie de changer le décor sans déplacer les boutons ? Importez un PSD, une maq
 
 Téléchargez le ZIP de votre système depuis [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) ou créez-le avec `npm run package`. Les dépendances sont incluses. L’installation ne nécessite ni npm ni script.
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| Universel | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| Universel | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. Ouvrez le projet dans Dashboard, puis choisissez **Extension → Extension Manager**.
    - **Importer un dossier.** Extrayez le ZIP dans un dossier dédié. En haut à gauche, ouvrez la flèche à côté d’Import, choisissez **Import Extension Folder** et sélectionnez le dossier contenant directement `package.json`.

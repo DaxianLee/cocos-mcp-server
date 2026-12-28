@@ -47,12 +47,12 @@ vberAI Cocos MCP подключает ассистента к открытому
 
 Скачайте ZIP для своей системы из [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) или соберите его командой `npm run package`. Все зависимости включены. Для установки не нужны npm и скрипты.
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| Универсальный | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| Универсальный | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. Откройте проект в Dashboard и выберите **Extension → Extension Manager**.
    - **Импорт папки.** Распакуйте ZIP в отдельную папку. Нажмите стрелку рядом с Import в левом верхнем углу, выберите **Import Extension Folder** и укажите папку, в которой непосредственно лежит `package.json`.

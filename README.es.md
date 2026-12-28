@@ -47,12 +47,12 @@ En macOS probamos ambas formas de importación y las 16 herramientas en Creator 
 
 Descarga el ZIP de tu sistema desde [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) o créalo con `npm run package`. Incluye las dependencias de ejecución. No necesitas npm ni scripts de instalación.
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| Universal | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| Universal | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. Abre tu proyecto en Dashboard y elige **Extension → Extension Manager**.
    - **Importar una carpeta.** Extrae el ZIP en una carpeta propia. Abre la flecha junto a Import arriba a la izquierda, elige **Import Extension Folder** y selecciona la carpeta que contiene directamente `package.json`.

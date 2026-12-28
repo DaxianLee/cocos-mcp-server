@@ -40,6 +40,7 @@ const url = __importStar(require("url"));
 const os = __importStar(require("os"));
 const uuid_1 = require("uuid");
 const cocos_tools_1 = require("./tools/cocos/cocos-tools");
+const editor_mode_1 = require("./tools/cocos/utils/editor-mode");
 const mcp_logger_1 = require("./tools/cocos/utils/mcp-logger");
 const file_guard_1 = require("./tools/cocos/utils/file-guard");
 // Scene-modifying tools that should trigger auto-save
@@ -333,7 +334,10 @@ class MCPServer {
             const ALWAYS_MODIFYING_TOOLS = new Set(['cocos_composite', 'cocos_builder', 'cocos_template']);
             const isModifying = ALWAYS_MODIFYING_TOOLS.has(toolName) ||
                 (SCENE_MODIFYING_TOOLS.has(toolName) && SCENE_MODIFYING_ACTIONS.has(args === null || args === void 0 ? void 0 : args.action));
-            if ((result === null || result === void 0 ? void 0 : result.success) && isModifying) {
+            // Prefab transitions and explicit saves must not schedule a second save
+            // against whatever asset happens to be active a second later.
+            const prefabLifecycle = toolName === 'cocos_prefab' && ['edit_enter', 'edit_save', 'edit_exit'].includes(args.action);
+            if ((result === null || result === void 0 ? void 0 : result.success) && isModifying && !prefabLifecycle) {
                 // Structural changes (add/remove component and any composite/builder/template
                 // op) save immediately to prevent data loss on a subsequent scene switch.
                 const IMMEDIATE_SAVE_ACTIONS = new Set(['add', 'remove', 'mount_script', 'remove_script']);
@@ -382,34 +386,9 @@ class MCPServer {
             const isDirty = await Editor.Message.request('scene', 'query-dirty');
             if (!isDirty)
                 return;
-            // query-current-scene returns the scene's UUID (NOT a db:// url) in Cocos 3.8.
-            // Resolve it to a url before the persisted-scene check — the old code compared
-            // the uuid against 'db://' which was always false, so doAutoSave returned here
-            // every time and never actually saved.
-            const sceneUuid = await Editor.Message.request('scene', 'query-current-scene');
-            if (!sceneUuid || typeof sceneUuid !== 'string')
-                return;
-            // Untitled/temp scenes have no persisted asset (query-url null/empty) → skip,
-            // since saving them would trigger a "Save As" dialog.
-            const sceneUrl = await Editor.Message.request('asset-db', 'query-url', sceneUuid);
-            if (!sceneUrl || typeof sceneUrl !== 'string' || !sceneUrl.startsWith('db://'))
-                return;
-            // Skip if in prefab edit mode (save-scene in prefab mode may trigger dialogs)
-            try {
-                const tree = await Editor.Message.request('scene', 'query-node-tree');
-                const children = (tree === null || tree === void 0 ? void 0 : tree.children) || (tree === null || tree === void 0 ? void 0 : tree.__children__);
-                if (Array.isArray(children)) {
-                    for (const child of children) {
-                        if (child.name === 'should_hide_in_hierarchy') {
-                            mcp_logger_1.MCPLogger.info('MCP', 'Auto-save skipped: in prefab edit mode');
-                            return;
-                        }
-                    }
-                }
-            }
-            catch ( /* ignore check failure, proceed with save */_a) { /* ignore check failure, proceed with save */ }
-            const assetInfo = await Editor.Message.request('asset-db', 'query-asset-info', sceneUrl);
-            if (!assetInfo)
+            // A prefab can appear as a normal cc.Scene without a hidden wrapper.
+            // Never auto-save an unknown, transitional or prefab document.
+            if ((await (0, editor_mode_1.queryEditorMode)()).mode !== 'scene')
                 return;
             const saved = await Editor.Message.request('scene', 'save-scene');
             if (saved === false || await Editor.Message.request('scene', 'query-dirty')) {
@@ -418,7 +397,7 @@ class MCPServer {
             }
             mcp_logger_1.MCPLogger.info('MCP', 'Scene auto-saved after tool operation');
         }
-        catch (_b) { }
+        catch (_a) { }
     }
     /**
      * Execute JS in editor's main BrowserWindow where window.xxx (toolbar Vue instance) lives.

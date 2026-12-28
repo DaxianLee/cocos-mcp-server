@@ -1,6 +1,6 @@
 import { ToolDefinition, ToolResponse, ToolExecutor, PrefabInfo } from '../types';
 import { readFile } from 'fs/promises';
-import { queryEditorMode } from './cocos/utils/editor-mode';
+import { EditorMode, EditorModeInfo, queryEditorMode } from './cocos/utils/editor-mode';
 
 interface PrefabReferenceIndex {
     nodeUuidToIndex: Map<string, number>;
@@ -16,10 +16,13 @@ interface PrefabBuildContext extends PrefabReferenceIndex {
 }
 
 export class PrefabTools implements ToolExecutor {
-    // 保存进入预制体编辑模式前的场景UUID，用于退出时恢复
-    private _savedSceneUuid: string | null = null;
-    private _savedSceneUrl: string | null = null;
-    private _editingPrefabPath: string | null = null;
+    private editSession: {
+        sceneUuid: string;
+        sceneRoot: string;
+        prefabUuid: string;
+        prefabPath: string;
+    } | null = null;
+    private editBusy = false;
 
     getTools(): ToolDefinition[] {
         return [
@@ -704,72 +707,29 @@ export class PrefabTools implements ToolExecutor {
 
     // 4. Prefab edit workflow handler
     private async handlePrefabEdit(args: any): Promise<ToolResponse> {
+        if (this.editBusy) return { success: false, error: 'A prefab edit operation is already in progress.' };
+        this.editBusy = true;
         try {
-            // Auto-fill prefabPath from _editingPrefabPath when not provided (for save/exit)
-            if (!args.prefabPath && this._editingPrefabPath && (args.action === 'save' || args.action === 'exit')) {
-                args.prefabPath = this._editingPrefabPath;
-            }
             const { action, prefabPath } = args;
-
             switch (action) {
                 case 'enter':
-                    const enterResult = await this.enterPrefabEditMode(prefabPath);
-                    if (enterResult.success) {
-                        const enterData = enterResult.data || {};
-                        return {
-                            success: true,
-                            data: {
-                                status: 'editing',
-                                prefabPath: prefabPath,
-                                message: '✅ Entered prefab edit mode',
-                                reminder: '⚠️  IMPORTANT: After making changes, you MUST call save action, then exit action to return to scene',
-                                verified: enterData.verified,
-                                currentMode: enterData.currentMode,
-                                currentRoot: enterData.currentRoot
-                            }
-                        };
-                    }
-                    return enterResult;
+                    return await this.enterPrefabEditMode(prefabPath);
                 case 'save':
-                    const saveResult = await this.savePrefabDirect(prefabPath);
-                    if (saveResult.success) {
-                        const saveData = saveResult.data || {};
-                        return {
-                            success: true,
-                            data: {
-                                status: 'saved',
-                                prefabPath: prefabPath,
-                                message: '✅ Prefab saved',
-                                reminder: '⚠️  IMPORTANT: You MUST call exit action now to return to scene view',
-                                verified: saveData.verified
-                            }
-                        };
-                    }
-                    return saveResult;
+                    return await this.savePrefabDirect(prefabPath);
                 case 'exit':
-                    const exitResult = await this.exitPrefabEditMode();
-                    if (exitResult.success) {
-                        const exitData = exitResult.data || {};
-                        return {
-                            success: true,
-                            data: {
-                                status: 'scene',
-                                message: '✅ Returned to scene view',
-                                note: 'Prefab editing complete',
-                                verified: exitData.verified,
-                                currentMode: exitData.currentMode,
-                                currentRoot: exitData.currentRoot
-                            }
-                        };
-                    }
-                    return exitResult;
-                case 'test':
+                    return await this.exitPrefabEditMode(prefabPath);
+                case 'test': {
+                    const exit = await this.exitPrefabEditMode(prefabPath);
+                    if (!exit.success) return exit;
                     return await this.testPrefabChanges(prefabPath, args.parentUuid);
+                }
                 default:
                     return { success: false, error: `Unsupported edit action: ${action}` };
             }
         } catch (error) {
             return { success: false, error: `Prefab edit failed: ${error}` };
+        } finally {
+            this.editBusy = false;
         }
     }
 
@@ -2062,291 +2022,127 @@ export class PrefabTools implements ToolExecutor {
         return { success: true, data: { nodeUuid, applyResult: true, prefabPath, verified: true } };
     }
 
-    // 进入预制体编辑模式 - 简化：让编辑器内部处理 staging/unstaging
-    // 日志分析: open-asset → 内部触发 send('scene','open-scene',prefabUuid) → scene:close
-    //           → hierarchy.staging(sceneUuid) → scene:ready → hierarchy.unstaging
-    // 不需要手动调用 staging/unstaging，open-asset 会自动触发完整流程
+    // Creator opens assets asynchronously. A single frame can still contain the
+    // previous hierarchy, or a temporary empty tree while the scene is loading.
+    private async waitForEditor(mode: Exclude<EditorMode, 'unknown'>, uuid: string, sceneRoot: string): Promise<EditorModeInfo> {
+        let lastRoot: string | undefined;
+        for (let attempt = 0; attempt < 55; attempt++) {
+            const state = await queryEditorMode();
+            const root = state.currentRoot?.uuid;
+            const matchesRoot = mode === 'scene' ? root === sceneRoot : root !== sceneRoot;
+            if (state.mode === mode && state.assetUuid === uuid && root && matchesRoot) {
+                if (lastRoot === root) return state;
+                lastRoot = root;
+            } else {
+                lastRoot = undefined;
+            }
+            await new Promise(resolve => setTimeout(resolve, 150));
+        }
+        throw new Error(`Creator did not confirm ${mode} for ${uuid}. Check cocos_scene query_mode before retrying.`);
+    }
+
     private async enterPrefabEditMode(prefabPath: string): Promise<ToolResponse> {
-        return new Promise(async (resolve) => {
-            try {
-                this._editingPrefabPath = prefabPath;
+        const asset = await Editor.Message.request('asset-db', 'query-asset-info', prefabPath);
+        if (!asset?.uuid || !asset.url?.endsWith('.prefab')) {
+            return { success: false, error: 'Prefab asset not found.' };
+        }
 
-                // 1. 查询预制体资源信息
-                const assetInfo = await Editor.Message.request('asset-db', 'query-asset-info', prefabPath);
-                if (!assetInfo) {
-                    resolve({ success: false, error: '预制体资源不存在' });
-                    return;
-                }
-                const prefabUuid = assetInfo.uuid;
-                console.log(`预制体 UUID: ${prefabUuid}`);
+        const current = await queryEditorMode();
+        if (current.mode !== 'scene' || !current.assetUuid || !current.currentRoot) {
+            return { success: false, error: 'Open a saved scene first. If already editing a prefab, save it and call edit_exit.' };
+        }
+        const sceneUuid = current.assetUuid;
+        const sceneRoot = current.currentRoot.uuid;
+        await this.waitForEditor('scene', sceneUuid, sceneRoot);
+        if (await Editor.Message.request('scene', 'query-dirty') !== false) {
+            return { success: false, error: 'Save the current scene before entering prefab edit mode.' };
+        }
 
-                // 2. 保存当前场景信息（用于退出时恢复）
-                try {
-                    const sceneInfo = await Editor.Message.request('scene', 'query-current-scene');
-                    this._savedSceneUuid = sceneInfo?.uuid || sceneInfo || null;
-                    if (this._savedSceneUuid) {
-                        // 查询场景的资源路径以便退出时使用
-                        try {
-                            const sceneAssetInfo = await Editor.Message.request('asset-db', 'query-asset-info', this._savedSceneUuid);
-                            this._savedSceneUrl = sceneAssetInfo?.url || null;
-                            console.log(`已保存场景信息 UUID: ${this._savedSceneUuid}, URL: ${this._savedSceneUrl}`);
-                        } catch (e) {
-                            console.log('查询场景资源路径失败:', e);
-                        }
-                    }
-                } catch (e) {
-                    console.log('查询当前场景失败:', e);
-                }
+        const opened: unknown = await Editor.Message.request('asset-db', 'open-asset', prefabPath);
+        if (opened === false) return { success: false, error: 'Creator declined to open the prefab.' };
 
-                // 3. 打开预制体资源 — 编辑器会自动处理完整的进入流程
-                // 包括 scene:close → hierarchy.staging → scene:ready → hierarchy.unstaging
-                try {
-                    await Editor.Message.request('asset-db', 'open-asset', prefabPath);
-                    console.log('open-asset 请求完成');
-                } catch (openError) {
-                    console.log('open-asset 失败:', openError);
-                }
-
-                // 4. 等待编辑器完成完整的切换流程
-                // 日志显示从 open-asset 到 scene:ready 大约需要 16ms，但通过插件调用可能更慢
-                await new Promise(resolve => setTimeout(resolve, 1500));
-
-                // 5. 验证是否真的进入了预制体编辑模式
-                const modeInfo = await queryEditorMode();
-                const verified = modeInfo.mode === 'prefab-edit';
-
-                resolve({
-                    success: true,
-                    data: {
-                        prefabPath: prefabPath,
-                        prefabUuid: prefabUuid,
-                        message: verified
-                            ? '已进入预制体编辑模式'
-                            : '预制体编辑模式请求已发送，但验证显示未进入预制体模式',
-                        currentMode: modeInfo.mode,
-                        verified,
-                        currentRoot: modeInfo.currentRoot,
-                        savedSceneUuid: this._savedSceneUuid,
-                        editSession: {
-                            prefabPath: prefabPath,
-                            prefabUuid: prefabUuid,
-                            startTime: Date.now()
-                        }
-                    }
-                });
-
-            } catch (error: any) {
-                console.error('进入预制体编辑模式失败:', error);
-                resolve({
-                    success: false,
-                    error: `进入预制体编辑模式失败: ${error.message || error}`
-                });
+        // Keep the return target even if Creator completes a switch after our timeout.
+        this.editSession = { sceneUuid, sceneRoot, prefabPath, prefabUuid: asset.uuid };
+        const state = await this.waitForEditor('prefab-edit', asset.uuid, sceneRoot);
+        return {
+            success: true,
+            data: {
+                status: 'editing', prefabPath, verified: true, currentMode: state.mode, currentRoot: state.currentRoot,
+                message: '✅ Entered prefab edit mode',
+                reminder: 'Call edit_save after editing, then edit_exit to return to the scene.'
             }
-        });
+        };
     }
 
-    // 保存预制体 - 基于编辑器日志中的 save-asset 调用
-    private async savePrefabDirect(prefabPath: string): Promise<ToolResponse> {
-        return new Promise(async (resolve) => {
-            try {
-
-                // 1. 查询预制体资源信息
-                const assetInfo = await Editor.Message.request('asset-db', 'query-asset-info', prefabPath);
-                if (!assetInfo) {
-                    resolve({
-                        success: false,
-                        error: '预制体资源不存在'
-                    });
-                    return;
+    private async savePrefabDirect(prefabPath?: string): Promise<ToolResponse> {
+        const session = this.editSession;
+        if (!session || (prefabPath && prefabPath !== session.prefabPath)) {
+            return { success: false, error: 'No matching edit_enter session. Refusing to save another asset.' };
+        }
+        const state = await queryEditorMode();
+        if (state.mode !== 'prefab-edit' || state.assetUuid !== session.prefabUuid || state.currentRoot?.uuid === session.sceneRoot) {
+            return { success: false, error: 'The active asset is not the requested prefab.' };
+        }
+        const saved = await Editor.Message.request('scene', 'save-scene');
+        if (saved === false) return { success: false, error: 'Creator cancelled or rejected the prefab save.' };
+        for (let attempt = 0; attempt < 20; attempt++) {
+            if (await Editor.Message.request('scene', 'query-dirty') === false) {
+                const current = await queryEditorMode();
+                if (current.mode !== 'prefab-edit' || current.assetUuid !== session.prefabUuid) {
+                    return { success: false, error: 'Active prefab changed during save.' };
                 }
-
-                const prefabUuid = assetInfo.uuid;
-                console.log(`预制体 UUID: ${prefabUuid}`);
-
-                // 2. 调用 scene.save-scene 保存当前编辑状态 (基于日志)
-                // 这会将当前场景的编辑状态保存到内存中
-                try {
-                    await Editor.Message.request('scene', 'save-scene');
-                    console.log('场景状态已保存到内存');
-                } catch (saveSceneError) {
-                    console.log('保存场景状态失败:', saveSceneError);
-                }
-
-                // 4. 基于编辑器日志，直接触发保存操作
-                // 在预制体编辑模式下，scene.save-scene 会自动处理预制体内容的保存
-                // 不需要手动调用 asset-db.save-asset，编辑器会自动处理
-
-                // 5. 等待编辑器处理资源变化
-                await new Promise(resolve => setTimeout(resolve, 500));
-
-                // 6. 检查 dirty 状态验证保存是否生效
-                let verified = false;
-                try {
-                    const isDirty = await Editor.Message.request('scene', 'query-dirty');
-                    // 保存成功后 dirty 应为 false
-                    verified = !isDirty;
-                } catch (dirtyErr) {
-                    console.log('查询dirty状态失败:', dirtyErr);
-                }
-
-                resolve({
+                return {
                     success: true,
                     data: {
-                        prefabPath: prefabPath,
-                        prefabUuid: prefabUuid,
-                        message: verified
-                            ? '预制体保存成功'
-                            : '预制体保存请求已发送，但场景仍标记为dirty',
-                        verified,
-                        timestamp: Date.now()
+                        status: 'saved', prefabPath: session.prefabPath, verified: true,
+                        message: '✅ Prefab saved', reminder: 'Call edit_exit to return to the scene.'
                     }
-                });
-
-            } catch (error: any) {
-                console.error('保存预制体失败:', error);
-                resolve({
-                    success: false,
-                    error: `保存预制体失败: ${error.message || error}`
-                });
+                };
             }
-        });
+            await new Promise(resolve => setTimeout(resolve, 150));
+        }
+        return { success: false, error: 'Prefab still has unsaved changes. Retry edit_save before exiting.' };
     }
 
-    // 退出预制体编辑模式 - 通过打开原始场景来退出
-    // 策略: 用 open-asset 打开原始场景文件 → 编辑器内部自动处理退出流程
-    // 备选: 用 send('scene','open-scene', sceneUuid) 直接切换场景
-    private async exitPrefabEditMode(): Promise<ToolResponse> {
-        return new Promise(async (resolve) => {
-            try {
-                console.log(`开始退出预制体编辑模式`);
-                this._editingPrefabPath = null;
+    private async exitPrefabEditMode(prefabPath?: string): Promise<ToolResponse> {
+        const session = this.editSession;
+        if (session && prefabPath && prefabPath !== session.prefabPath) {
+            return { success: false, error: 'Prefab path does not match the active edit session.' };
+        }
 
-                // 1. 获取原始场景的路径/UUID
-                let sceneUrl = this._savedSceneUrl;
-                let sceneUuid = this._savedSceneUuid;
-
-                // 如果没有保存的场景信息，尝试搜索项目中的场景文件
-                if (!sceneUrl && !sceneUuid) {
-                    console.log('没有保存的场景信息，尝试搜索项目场景...');
-                    try {
-                        // 使用 asset-db 的 query-assets 搜索场景文件
-                        const result = await Editor.Message.request('asset-db', 'query-assets', {
-                            pattern: 'db://assets/**/*.scene'
-                        }) as any;
-                        if (result && Array.isArray(result) && result.length > 0) {
-                            sceneUrl = result[0].url || result[0].path;
-                            sceneUuid = result[0].uuid;
-                            console.log(`找到场景: ${sceneUrl} (${sceneUuid})`);
-                        }
-                    } catch (queryError) {
-                        console.log('query-assets 搜索场景失败:', queryError);
-                    }
-                }
-
-                // 如果还是没找到，尝试用 glob 查找
-                if (!sceneUrl && !sceneUuid) {
-                    try {
-                        const globResult = await Editor.Message.request('asset-db', 'query-url', 'db://assets') as any;
-                        console.log('asset-db root:', globResult);
-                    } catch (e) {
-                        console.log('glob 查找失败:', e);
-                    }
-                }
-
-                if (!sceneUrl && !sceneUuid) {
-                    resolve({
-                        success: false,
-                        error: '无法找到原始场景文件。请先使用 edit_enter 进入预制体编辑模式（这会保存场景信息），或手动提供场景路径。'
-                    });
-                    return;
-                }
-
-                console.log(`将要打开场景: URL=${sceneUrl}, UUID=${sceneUuid}`);
-
-                // 2. 方案A: 使用 send('scene', 'open-scene', sceneUuid)
-                // 日志显示进入时用的是 send (fire-and-forget)，不是 request
-                // 退出时也应该用类似方式
-                let openSuccess = false;
-                if (sceneUuid) {
-                    try {
-                        // 使用 send 而不是 request — 这是编辑器内部使用的方式
-                        Editor.Message.send('scene', 'open-scene', sceneUuid);
-                        console.log(`send('scene', 'open-scene', '${sceneUuid}') 已发送`);
-                        openSuccess = true;
-                    } catch (sendError) {
-                        console.log('send open-scene 失败:', sendError);
-                    }
-                }
-
-                // 2b. 方案B (备选): 使用 open-asset 打开场景文件
-                if (!openSuccess && sceneUrl) {
-                    try {
-                        await Editor.Message.request('asset-db', 'open-asset', sceneUrl);
-                        console.log(`open-asset('${sceneUrl}') 已完成`);
-                        openSuccess = true;
-                    } catch (openError) {
-                        console.log('open-asset 失败:', openError);
-                    }
-                }
-
-                if (!openSuccess) {
-                    resolve({
-                        success: false,
-                        error: '打开场景失败，所有方式均未成功'
-                    });
-                    return;
-                }
-
-                // 3. 等待编辑器完成场景切换
-                // 日志显示退出流程需要约 15ms 完成，但通过插件调用可能更慢
-                await new Promise(resolve => setTimeout(resolve, 2000));
-
-                // 4. 清除保存的场景信息
-                this._savedSceneUuid = null;
-                this._savedSceneUrl = null;
-
-                // 5. 验证是否真的切换到场景模式
-                const modeInfo = await queryEditorMode();
-                const verified = modeInfo.mode === 'scene';
-
-                resolve({
-                    success: true,
-                    data: {
-                        message: verified
-                            ? '已退出预制体编辑模式并切换到场景'
-                            : '退出请求已发送，但验证显示仍在预制体模式',
-                        previousMode: 'prefab-edit',
-                        currentMode: modeInfo.mode,
-                        verified,
-                        currentRoot: modeInfo.currentRoot,
-                        sceneUuid: sceneUuid,
-                        sceneUrl: sceneUrl,
-                        timestamp: Date.now()
-                    }
-                });
-
-            } catch (error: any) {
-                console.error('退出预制体编辑模式失败:', error);
-                resolve({
-                    success: false,
-                    error: `退出预制体编辑模式失败: ${error.message || error}`
-                });
+        const current = await queryEditorMode();
+        if (current.mode === 'prefab-edit') {
+            if (!session || current.assetUuid !== session.prefabUuid) {
+                return { success: false, error: 'No matching edit session. Return to the original scene in Creator.' };
             }
-        });
+            if (await Editor.Message.request('scene', 'query-dirty') !== false) {
+                return { success: false, error: 'Call edit_save before leaving a dirty prefab.' };
+            }
+            const opened = await Editor.Message.request('scene', 'open-scene', session.sceneUuid);
+            if (opened === false) return { success: false, error: 'Creator declined to restore the original scene.' };
+        } else if (!session && current.mode !== 'scene') {
+            return { success: false, error: 'Cannot identify the original scene. Check Creator before retrying.' };
+        }
+
+        // Retrying after a late switch (or a second exit) must not open a random scene.
+        const uuid = session?.sceneUuid ?? current.assetUuid;
+        const root = session?.sceneRoot ?? current.currentRoot?.uuid;
+        if (!uuid || !root) return { success: false, error: 'No saved scene to restore.' };
+        const state = await this.waitForEditor('scene', uuid, root);
+        this.editSession = null;
+        return {
+            success: true,
+            data: {
+                status: 'scene', verified: true, currentMode: state.mode, currentRoot: state.currentRoot,
+                message: '✅ Returned to scene view', note: 'Prefab editing complete'
+            }
+        };
     }
 
     // 测试预制体修改 - 实例化预制体验证修改是否成功
     private async testPrefabChanges(prefabPath: string, parentUuid?: string): Promise<ToolResponse> {
         return new Promise(async (resolve) => {
             try {
-
-                // 1. 首先确保我们在场景模式
-                try {
-                    await this.exitPrefabEditMode();
-                    console.log('已确保在场景模式');
-                } catch (exitError) {
-                    console.log('切换到场景模式时出错:', exitError);
-                }
 
                 // 2. 获取场景根节点作为父节点（如果没有指定parentUuid）
                 let targetParentUuid = parentUuid;

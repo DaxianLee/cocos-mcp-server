@@ -141,11 +141,7 @@ class SceneHandler {
             case 'find_nodes_by_asset':
                 return this.sceneTools.execute('scene_query_system', { action: 'find_nodes_by_asset', assetUuid: args.assetUuid });
             case 'query_mode': {
-                const modeInfo = await (0, editor_mode_1.queryEditorMode)();
-                return {
-                    success: true,
-                    data: { mode: modeInfo.mode, currentRoot: modeInfo.currentRoot }
-                };
+                return { success: true, data: await (0, editor_mode_1.queryEditorMode)() };
             }
             case 'validate_scene':
                 return await this.validateScene();

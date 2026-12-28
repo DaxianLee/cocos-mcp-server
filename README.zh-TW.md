@@ -47,12 +47,12 @@ vberAI Cocos MCP 讓 AI 助理讀取場景、建立 UI、管理預製體、編�
 
 從 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) 下載符合系統的 ZIP，或依下方說明執行 `npm run package` 自行打包。套件已包含執行依賴，無須安裝 npm 或執行指令碼。
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| 通用版 | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| 通用版 | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. 在 Dashboard 開啟目標專案，選擇 **擴充功能 → 擴充功能管理員**。
    - **從資料夾安裝**。完整解壓縮到獨立資料夾，點左上角「匯入」旁的箭頭，選擇 **匯入擴充功能資料夾**，再選取直接包含 `package.json` 的目錄。

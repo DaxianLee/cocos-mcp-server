@@ -52,12 +52,12 @@
 
 从 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) 下载对应系统的 ZIP，或按下方说明运行 `npm run package` 自行打包。安装包已含运行依赖，使用者无需安装 npm 或执行脚本。
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| 通用版 | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| 通用版 | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. 在 Dashboard 打开目标项目，进入 **扩展 → 扩展管理器**。
 2. 选择以下一种方式导入。

@@ -47,12 +47,12 @@ macOS の Creator 3.8.6 で両方の導入方法と 16 ツールを実機確認�
 
 [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) から OS 用の ZIP をダウンロードするか、下記の `npm run package` で作成します。依存関係は同梱されており、npm やインストールスクリプトは不要です。
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| 共通版 | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| 共通版 | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. Dashboard で対象プロジェクトを開き、**拡張機能 → 拡張機能マネージャー** を選びます。
    - **フォルダーからインストール**。専用フォルダーに ZIP を展開します。左上のインポートアイコン横の矢印から **Import Extension Folder** を選び、直下に `package.json` があるフォルダーを指定します。

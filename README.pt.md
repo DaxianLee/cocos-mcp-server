@@ -47,12 +47,12 @@ Quer mudar o tema sem reposicionar os botões? Importe um PSD, um layout do Figm
 
 Baixe o ZIP para seu sistema em [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) ou crie-o com `npm run package`. As dependências já estão incluídas. A instalação dispensa npm e scripts.
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| Universal | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| Universal | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. Abra o projeto no Dashboard e acesse **Extension → Extension Manager**.
    - **Importar a pasta.** Extraia o ZIP em uma pasta separada. No canto superior esquerdo, abra a seta ao lado de Import, escolha **Import Extension Folder** e selecione a pasta que contém `package.json` diretamente.

@@ -1,56 +1,44 @@
-/**
- * Editor Mode Detection Utility
- * Detects whether the editor is in scene mode or prefab-edit mode
- * by inspecting the root node type from query-node-tree.
- */
-
 export type EditorMode = 'scene' | 'prefab-edit' | 'unknown';
 
 export interface EditorModeInfo {
     mode: EditorMode;
     currentRoot: { name: string; uuid: string; type: string } | null;
+    assetUuid: string | null;
 }
 
+const unknown = (): EditorModeInfo => ({ mode: 'unknown', currentRoot: null, assetUuid: null });
+
 /**
- * Query the current editor mode by checking the root node type.
- * - If root node type is 'cc.Scene', we are in scene mode.
- * - Otherwise (e.g. prefab root), we are in prefab-edit mode.
+ * Creator uses a temporary cc.Scene to edit a prefab. Its root UUID is not
+ * the prefab UUID and some 3.8 versions omit the hidden hierarchy wrapper.
+ * Identify the open asset first, and reject incomplete transition snapshots.
  */
 export async function queryEditorMode(): Promise<EditorModeInfo> {
     try {
+        if (!await Editor.Message.request('scene', 'query-is-ready')) return unknown();
+        const current = await Editor.Message.request('scene', 'query-current-scene');
+        const ref = typeof current === 'string' ? current : current?.uuid || current?.url;
+        if (!ref) return unknown();
+        const asset = await Editor.Message.request('asset-db', 'query-asset-info', ref);
+        if (!asset?.uuid || !asset.url?.startsWith('db://')) return unknown();
+
         const tree = await Editor.Message.request('scene', 'query-node-tree') as any;
-        if (!tree) {
-            return { mode: 'unknown', currentRoot: null };
+        const root = Array.isArray(tree) ? tree[0] : tree;
+        const uuid = root?.uuid?.value ?? root?.uuid;
+        const children = root?.children ?? root?.__children__;
+        if (typeof uuid !== 'string' || !uuid || !Array.isArray(children)) return unknown();
+
+        const currentRoot = { name: root.name?.value ?? root.name ?? '', uuid, type: root.type || root.__type__ || '' };
+        const assetUuid = asset.uuid;
+        if (asset.url.endsWith('.prefab') && children.length) {
+            return { mode: 'prefab-edit', assetUuid, currentRoot };
         }
-
-        const rootNode = Array.isArray(tree) ? tree[0] : tree;
-        if (!rootNode) {
-            return { mode: 'unknown', currentRoot: null };
+        const wrapped = children.some(child => (child?.name?.value ?? child?.name) === 'should_hide_in_hierarchy');
+        if (asset.url.endsWith('.scene') && !wrapped) {
+            return { mode: 'scene', assetUuid, currentRoot };
         }
-
-        const rootType: string = rootNode.type || (rootNode as any).__type__ || '';
-        const rootName: string = typeof rootNode.name === 'object' ? (rootNode.name as any).value : String(rootNode.name || '');
-        const rootUuid: string = typeof rootNode.uuid === 'object' ? (rootNode.uuid as any).value : String(rootNode.uuid || '');
-
-        const currentRoot = { name: rootName, uuid: rootUuid, type: rootType };
-
-        // In prefab edit mode, root is still cc.Scene but its first child is
-        // a node named "should_hide_in_hierarchy" wrapping the prefab content.
-        // Check children to distinguish scene mode from prefab-edit mode.
-        const children = rootNode.children || [];
-        const isPrefabEdit = children.length > 0 &&
-            children.some((child: any) => {
-                const childName = typeof child.name === 'object' ? child.name?.value : String(child.name || '');
-                return childName === 'should_hide_in_hierarchy';
-            });
-
-        if (isPrefabEdit) {
-            return { mode: 'prefab-edit', currentRoot };
-        } else {
-            return { mode: 'scene', currentRoot };
-        }
-    } catch (err: any) {
-        console.error('[editor-mode] Failed to query editor mode:', err);
-        return { mode: 'unknown', currentRoot: null };
+    } catch {
+        // The scene panel can be unavailable between scene:close and scene:ready.
     }
+    return unknown();
 }

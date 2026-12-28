@@ -47,12 +47,12 @@ Muốn đổi chủ đề mà vẫn giữ vị trí các nút? Nhập PSD, thi�
 
 Tải ZIP cho hệ điều hành của bạn từ [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) hoặc tạo bằng `npm run package` bên dưới. Gói đã có đủ thư viện chạy, không cần npm hay tập lệnh cài đặt.
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| Đa nền tảng | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| Đa nền tảng | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. Mở dự án trong Dashboard rồi chọn **Extension → Extension Manager**.
    - **Nhập thư mục.** Giải nén ZIP vào một thư mục riêng. Nhấn mũi tên cạnh Import ở góc trên bên trái, chọn **Import Extension Folder** rồi chọn thư mục chứa trực tiếp `package.json`.

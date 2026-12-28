@@ -47,12 +47,12 @@ Ein neues Thema mit derselben Anordnung der Schaltflächen? Importiere eine PSD-
 
 Lade die ZIP-Datei für dein System von [GitHub Releases](https://github.com/DaxianLee/cocos-mcp-server/releases) herunter oder erstelle sie mit `npm run package`. Die Abhängigkeiten sind enthalten. Für die Installation brauchst du weder npm noch ein Skript.
 
-| OS | ZIP · v1.8.7 |
+| OS | ZIP · v1.8.8 |
 | --- | --- |
-| Windows | `cocos-mcp-server-1.8.7-windows.zip` |
-| Linux | `cocos-mcp-server-1.8.7-linux.zip` |
-| macOS | `cocos-mcp-server-1.8.7-macos.zip` |
-| Universal | `cocos-mcp-server-1.8.7-universal.zip` |
+| Windows | `cocos-mcp-server-1.8.8-windows.zip` |
+| Linux | `cocos-mcp-server-1.8.8-linux.zip` |
+| macOS | `cocos-mcp-server-1.8.8-macos.zip` |
+| Universal | `cocos-mcp-server-1.8.8-universal.zip` |
 
 1. Öffne dein Projekt im Dashboard und gehe zu **Extension → Extension Manager**.
    - **Ordner importieren.** Entpacke die ZIP-Datei in einen eigenen Ordner. Klicke oben links auf den Pfeil neben Import und wähle **Import Extension Folder**. Wähle den Ordner, der `package.json` direkt enthält.
